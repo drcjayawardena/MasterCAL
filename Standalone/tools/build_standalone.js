@@ -21,8 +21,8 @@ const REMOTE = (/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/
 app = patch(app, /https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/, "local://mastercal", "api url");
 app = patch(app, 'lsSet("mastercal_phone", data.phone || ""); loadApp(); return;', 'lsSet("mastercal_phone", data.phone || ""); loadApp(); if (window.__mcAfterLogin) window.__mcAfterLogin(); return;', "login success");
 app = patch(app, 'action !== "sendQuote");', 'action !== "sendQuote" && action !== "adminWho" && action !== "adminUsers" && action !== "adminSetStatus" && action !== "adminPublish" && action !== "adminReset" && action !== "adminSetRole" && action !== "appVersion");', "isCalc");
-app = patch(app, 'vcheck: "vcheckPanel" };', 'vcheck: "vcheckPanel", settle: "settlePanel", admin: "adminPanel" };', "panels");
-app = patch(app, "const MC_STANDALONE = false;", "const MC_STANDALONE = true;", "standalone flag");   /* Max facility (budget) on the 4W tab */
+app = patch(app, 'vcheck: "vcheckPanel" };', 'vcheck: "vcheckPanel", admin: "adminPanel" };', "panels");
+app = patch(app, "const MC_STANDALONE = false;", "const MC_STANDALONE = true;", "standalone flag");   /* Max facility + Early settlement on the 4W tab */
 app = patch(app, /^warmServer\(\);$/m, "/* standalone: no warm-up */", "warm-up");
 
 /* ---- index.html ---- */
@@ -31,8 +31,8 @@ html = html.replace(/<meta property="og:[^>]*>\n?/g, "").replace(/<meta name="tw
 html = html.replace(/<link rel="(manifest|icon|apple-touch-icon|preconnect)"[^>]*>\n?/g, "");
 html = patch(html, "You are offline — calculations need an internet connection. The app will keep working once you reconnect.",
   "You are offline — calculations use the rates saved on this device. Valuations need an internet connection.", "offline bar");
-html = patch(html, '<button type="button" class="tab" data-tab="vcheck">Valuations</button>', '<button type="button" class="tab" data-tab="vcheck">Valuations</button>\n    <button type="button" class="tab" data-tab="settle">Settlement</button>\n    <button type="button" class="tab" data-tab="admin" hidden>Admin</button>', "admin + settlement tabs");
-html = patch(html, '<div id="vcheckPanel"', '<div id="adminPanel" class="vcPanel" hidden></div>\n  <div id="settlePanel" class="vcPanel" hidden></div>\n  <div id="vcheckPanel"', "admin + settlement panels");
+html = patch(html, '<button type="button" class="tab" data-tab="vcheck">Valuations</button>', '<button type="button" class="tab" data-tab="vcheck">Valuations</button>\n    <button type="button" class="tab" data-tab="admin" hidden>Admin</button>', "admin tab");
+html = patch(html, '<div id="vcheckPanel"', '<div id="adminPanel" class="vcPanel" hidden></div>\n  <div id="vcheckPanel"', "admin panel");
 html = patch(html, '<link rel="stylesheet" href="styles.css">', "<style>\n" + rd(path.join(FE, "styles.css")) +
   "\n.tab[hidden]{display:none!important}#installBar{display:none!important}\n</style>", "css");
 const i0 = html.indexOf('<script src="app.js'); if (i0 < 0) throw new Error("script tag not found");

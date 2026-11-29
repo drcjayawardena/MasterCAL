@@ -226,6 +226,7 @@ function init() {
   ["facilityAmount", "insurance"].forEach(function (id) { mcMoney(document.getElementById(id)); });
   setupCompare();
   setupBudget();
+  setupSettlement();
   setupWhatsAppQuotes();
 
   /* Gate: log in before doing anything. */
@@ -1658,7 +1659,6 @@ function setupTabs() {
       if (which === "threewheel" && !wasActive) load3W(true);
       if (which === "bike" && !wasActive) loadBike(true);
       if (which === "vcheck") setupVehicleCheck();
-      if (which === "settle") settleOpen();
     });
   });
 }
@@ -3369,7 +3369,7 @@ function setupCompare() {
   const box = document.createElement("div");
   box.className = "cmpBox";
   box.innerHTML = '<div class="cmpBar"><select id="cmpMode" class="cmpBtn cmpMode"><option value="cmp">COMPARE TABLE</option>' +
-    (MC_STANDALONE ? '<option value="bg">MAX FACILITY</option>' : '') + '</select>' +
+    (MC_STANDALONE ? '<option value="bg">MAX FACILITY</option><option value="st">EARLY SETTLEMENT</option>' : '') + '</select>' +
     '<button type="button" id="cmpHide" class="cmpHide">SHOW</button></div><div id="cmpOut" hidden></div>';
   card.appendChild(box);
   /* the bar is not on the page yet: find the controls inside the box */
@@ -3381,18 +3381,21 @@ function setupCompare() {
   });
 }
 
-/* what is on the screen now: "cmp", "bg" or "" */
+/* what is on the screen now: "cmp", "bg", "st" or "" */
 function cmpOpenMode() {
-  const bg = document.getElementById("bgBox");
+  const bg = document.getElementById("bgBox"), st = document.getElementById("stBox");
   if (!cmpHidden) return "cmp";
-  return bg && !bg.hidden ? "bg" : "";
+  if (bg && !bg.hidden) return "bg";
+  return st && !st.hidden ? "st" : "";
 }
 
 /* show one of them (the other is hidden), or "" = hide both */
 function cmpShow(mode) {
-  const bg = document.getElementById("bgBox"), hb = document.getElementById("cmpHide");
+  const bg = document.getElementById("bgBox"), st = document.getElementById("stBox"), hb = document.getElementById("cmpHide");
   cmpSetHidden(mode !== "cmp");
   if (bg) bg.hidden = mode !== "bg";
+  if (st) st.hidden = mode !== "st";
+  if (mode === "st") settleOpen();
   if (hb) hb.textContent = mode ? "HIDE" : "SHOW";
   if (mode === "cmp" && (!cmpLast || cmpKey(collectInputData()) !== cmpLast.key)) comparePeriods(hb);
   if (mode === "bg") { const a = document.getElementById("bgAmount"); if (a && !isPhone()) a.focus(); }
@@ -3605,7 +3608,7 @@ async function budgetMaxFacility(calc, base, period, budget) {
 
 
 /* =========================================================
-   EARLY SETTLEMENT (Settlement tab, Standalone app): what the customer pays to close the CURRENT 4W
+   EARLY SETTLEMENT (4W, Charges Calculation card, Standalone app): what the customer pays to close the CURRENT 4W
    calculation (product, facility, IRR, period, bullet payments) after month N, from its rental schedule.
    Rules (owner, 2026-11-29):
      Auto Loan     capital outstanding + 10% of the capital outstanding
@@ -3617,7 +3620,7 @@ const EXPRESS_MAX_MONTHS = 12;   /* Express Cash facilities are limited to 12 mo
 const ST_RULES = {
   auto:    { name: "Auto Loan",    text: "Capital outstanding + 10% of the capital outstanding" },
   express: { name: "Express Cash", text: "Full balance as at the settlement date" },
-  other:   { name: "Other facility", text: "Capital outstanding + 80% of the future interest" }
+  other:   { name: "Other", text: "Capital outstanding + 80% of the future interest" }
 };
 function stRuleFor(product) {
   const p = String(product || "").toUpperCase().replace(/\s+/g, " ");
@@ -3627,42 +3630,40 @@ function stRuleFor(product) {
 }
 var stLast = null;   /* { key, sched } the schedule of the last calculation shown */
 
+/* EARLY SETTLEMENT sits with COMPARE TABLE / MAX FACILITY at the bottom of the Charges Calculation card */
 function setupSettlement() {
-  const panel = document.getElementById("settlePanel");
-  if (!panel || panel.dataset.ready) return;
-  panel.dataset.ready = "1";
-  panel.innerHTML =
-    '<h2 class="stTitle">🏁 Early settlement</h2>' +
-    '<p class="vcHint">Uses the facility on the <b>4W</b> tab (product, facility amount, IRR, period and bullet payments). Change it there, then come back.</p>' +
-    '<div id="stFacility" class="stFacility"></div>' +
+  const card = document.getElementById("chargesSection");
+  if (!MC_STANDALONE || !card || document.getElementById("stBox")) return;
+  const box = document.createElement("div");
+  box.className = "cmpBox stBox";
+  box.id = "stBox";
+  box.hidden = true;   /* shown with EARLY SETTLEMENT + SHOW */
+  box.innerHTML =
     '<div class="stForm">' +
-      '<label><span>Settle after month</span><input id="stMonth" type="number" inputmode="numeric" min="1" placeholder="e.g. 18"></label>' +
-      '<label><span>Settlement rule</span><select id="stRule">' +
+      '<input id="stMonth" type="number" inputmode="numeric" min="1" placeholder="Settle after month" title="Settle after month">' +
+      '<select id="stRule" title="Settlement rule">' +
         Object.keys(ST_RULES).map(function (k) { return '<option value="' + k + '">' + ST_RULES[k].name + '</option>'; }).join("") +
-      '</select></label>' +
-      '<button type="button" id="stGo" class="vcGo">Calculate</button>' +
+      '</select>' +
+      '<button type="button" id="stGo" class="cmpBtn">🏁 Calculate</button>' +
     '</div>' +
     '<div id="stOut" class="stOut"></div>';
+  card.appendChild(box);
   const go = function () { settleRun(); };
   document.getElementById("stGo").addEventListener("click", go);
-  document.getElementById("stMonth").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  document.getElementById("stMonth").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); go(); } });
   document.getElementById("stRule").addEventListener("change", function () { this.dataset.manual = "1"; if (stLast) settleRun(); });
 }
 
-/* opening the tab: show the 4W facility it will use */
+/* EARLY SETTLEMENT shown: the rule follows the product (unless changed by hand for this product);
+   a result for other inputs is cleared */
 function settleOpen() {
-  setupSettlement();
-  const d = collectInputData(), bl = quoteBullets().length;
+  const d = collectInputData();
   const rule = document.getElementById("stRule");
   if (rule && (!rule.dataset.manual || rule.dataset.product !== d.productType)) { rule.value = stRuleFor(d.productType); rule.dataset.manual = ""; }
   if (rule) rule.dataset.product = d.productType;
-  const cell = function (k, v) { return '<div><span>' + escapeHtml(k) + '</span><b>' + escapeHtml(v || "-") + '</b></div>'; };
-  document.getElementById("stFacility").innerHTML =
-    cell("Product", d.productType) + cell("Facility Amount", qNum(d.facilityAmount) ? "Rs " + qMoney(d.facilityAmount) : "") +
-    cell("IRR", d.irr ? d.irr + "%" : "") + cell("Period", d.period ? d.period + " months" : "") +
-    cell("Bullet payments", bl ? String(bl) : "None");
   const out = document.getElementById("stOut");
-  if (stLast && stLast.key !== stKey()) { stLast = null; out.innerHTML = ""; }
+  if (out && (!stLast || stLast.key !== stKey())) { stLast = null; out.innerHTML = ""; }
+  const m = document.getElementById("stMonth"); if (m && !isPhone()) m.focus();
 }
 function stKey() { return cmpKey(collectInputData()) + "|" + value("period"); }
 
@@ -3779,8 +3780,8 @@ async function settleRun() {
   const out = document.getElementById("stOut"), btn = document.getElementById("stGo");
   const d = collectInputData(), period = Number(d.period) || 0, n = Math.round(Number(value("stMonth")) || 0);
   const rule = value("stRule") || stRuleFor(d.productType);
-  if (!qNum(d.facilityAmount) || !qNum(d.irr) || !period) { out.innerHTML = '<p class="vcErr">Complete the calculation on the 4W tab first (facility amount, IRR and period).</p>'; return; }
-  if (rule === "express" && period > EXPRESS_MAX_MONTHS) { out.innerHTML = '<p class="vcErr">Express Cash is limited to ' + EXPRESS_MAX_MONTHS + ' months. Change the period on the 4W tab (now ' + period + ' months).</p>'; return; }
+  if (!qNum(d.facilityAmount) || !qNum(d.irr) || !period) { out.innerHTML = '<p class="vcErr">Enter the facility amount, IRR and period first.</p>'; return; }
+  if (rule === "express" && period > EXPRESS_MAX_MONTHS) { out.innerHTML = '<p class="vcErr">Express Cash is limited to ' + EXPRESS_MAX_MONTHS + ' months. Change the period (now ' + period + ' months).</p>'; return; }
   if (!n || n < 1 || n >= period) { out.innerHTML = '<p class="vcErr">Enter a month from 1 to ' + (period - 1) + '.</p>'; return; }
   btn.disabled = true;
   out.innerHTML = '<p class="vcHint">Calculating…</p>';
