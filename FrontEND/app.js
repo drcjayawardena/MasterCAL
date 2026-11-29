@@ -3352,11 +3352,12 @@ function vcShowChassis() {
 
 
 /* =========================================================
-   COMPARE PERIODS (4W): the same facility for 24 / 36 / 48 / 60 months (and the current period).
+   COMPARE PERIODS (4W): the same facility for 12 / 24 / 36 / 48 / 60 months (and the current period).
    Each period is calculated by the normal calculator (same rules as the screen), then the
    current inputs are calculated again so the screen is unchanged.
 ========================================================= */
 var cmpLast = null;   /* { key, rows: [[period, rental, totalPaid]] } */
+var cmpHidden = false; /* HIDE pressed: the table is off the screen and not added to the PDF */
 
 /* Compare periods sits at the bottom of the Charges Calculation card */
 function setupCompare() {
@@ -3364,17 +3365,31 @@ function setupCompare() {
   if (!card || document.getElementById("cmpBtn")) return;
   const box = document.createElement("div");
   box.className = "cmpBox";
-  box.innerHTML = '<button type="button" id="cmpBtn" class="cmpBtn">Compare periods (24 · 36 · 48 · 60)</button><div id="cmpOut"></div>';
+  box.innerHTML = '<div class="cmpBar"><button type="button" id="cmpBtn" class="cmpBtn">Compare periods (12 · 24 · 36 · 48 · 60)</button>' +
+    '<button type="button" id="cmpHide" class="cmpHide" hidden>HIDE</button></div><div id="cmpOut"></div>';
   card.appendChild(box);
-  /* the bar is not on the page yet: find the button inside the box */
-  box.querySelector(".cmpBtn").addEventListener("click", function () { comparePeriods(this); });
+  /* the bar is not on the page yet: find the buttons inside the box */
+  box.querySelector(".cmpBtn").addEventListener("click", function () { cmpSetHidden(false); comparePeriods(this); });
+  box.querySelector(".cmpHide").addEventListener("click", function () {
+    cmpSetHidden(!cmpHidden);
+    /* shown again after the inputs changed: calculate the table again */
+    if (!cmpHidden && cmpLast && cmpKey(collectInputData()) !== cmpLast.key) comparePeriods(document.getElementById("cmpBtn"));
+  });
+}
+
+/* HIDE / SHOW the comparison table */
+function cmpSetHidden(h) {
+  cmpHidden = !!h;
+  const out = document.getElementById("cmpOut"), hb = document.getElementById("cmpHide");
+  if (out) out.hidden = cmpHidden;
+  if (hb) { hb.textContent = cmpHidden ? "SHOW" : "HIDE"; hb.title = cmpHidden ? "Show the table (it is added to the PDF again)" : "Hide the table (it is not added to the PDF)"; }
 }
 
 /* A comparison on screen follows the inputs: after a bullet payment (or anything else) changes the
    calculation, the table is calculated again with the new inputs. */
 var cmpRunning = false, cmpTimer = 0;
 function cmpFollow() {
-  if (!cmpLast || cmpRunning) return;
+  if (!cmpLast || cmpRunning || cmpHidden) return;
   clearTimeout(cmpTimer);
   cmpTimer = setTimeout(function () {
     const btn = document.getElementById("cmpBtn");
@@ -3397,7 +3412,7 @@ async function comparePeriods(btn) {
   const base = collectInputData();
   if (!qNum(base.facilityAmount) || !qNum(base.irr)) { out.innerHTML = '<p class="vcErr">Enter the facility amount and IRR first.</p>'; return; }
   const cur = Number(base.period) || 0;
-  const periods = [24, 36, 48, 60];
+  const periods = [12, 24, 36, 48, 60];
   if (cur && periods.indexOf(cur) < 0) periods.push(cur);
   periods.sort(function (a, b) { return a - b; });
   btn.disabled = true;
@@ -3423,6 +3438,7 @@ async function comparePeriods(btn) {
     cmpRunning = false;
   }
   cmpLast = { key: cmpKey(base), rows: rows };
+  const hb = document.getElementById("cmpHide"); if (hb) hb.hidden = false;
   const bl = quoteBullets(), hasBullet = bl.length;
   /* bullets that start after a period ends are not paid in that period: say so on its row
      (a slab that only partly fits says "partly") */
@@ -3446,7 +3462,7 @@ async function comparePeriods(btn) {
 
 /* the comparison rows, when they belong to the current inputs */
 function cmpRowsNow() {
-  return cmpLast && cmpLast.key === cmpKey(collectInputData()) ? cmpLast.rows : null;
+  return cmpLast && !cmpHidden && cmpLast.key === cmpKey(collectInputData()) ? cmpLast.rows : null;
 }
 
 
@@ -3569,7 +3585,7 @@ async function quotePdf(q, btn) {
 
 /* =========================================================
    EXPRESS CASH MONTHLY RENTAL (4W, Standalone app): after every calculation the same facility is also
-   calculated as EXPRESS CASH (by the normal calculator), shown in bold red at the bottom of Payment Detail.
+   calculated as EXPRESS CASH (by the normal calculator), shown in light green (information only) at the bottom of Payment Detail.
    Then the current inputs are calculated again, so the screen is unchanged. Only in the Standalone app,
    where a calculation is instant (on the server it would make every calculation three times slower).
 ========================================================= */

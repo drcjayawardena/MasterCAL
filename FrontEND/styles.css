@@ -725,6 +725,13 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .cmpBtn{ width:100%; height:36px; border:1px solid var(--brand); border-radius:8px; background:#fff; color:var(--brand);
   font-weight:700; font-size:13px; cursor:pointer; }
 .cmpBtn:disabled{ opacity:.6; cursor:default; }
+.cmpBar{ display:flex; gap:0; }
+.cmpBar .cmpBtn{ flex:1 1 auto; width:auto; }
+.cmpBar .cmpBtn:not([hidden]) + .cmpHide:not([hidden]){ margin-left:-1px; }
+.cmpBar:has(.cmpHide:not([hidden])) .cmpBtn{ border-radius:8px 0 0 8px; }
+.cmpHide{ flex:0 0 40%; height:36px; border:1px solid #138a7e; border-radius:0 8px 8px 0; background:#138a7e; color:#fff;
+  font-weight:700; font-size:13px; letter-spacing:.04em; cursor:pointer; }
+.cmpHide[hidden], #cmpOut[hidden]{ display:none !important; }
 .cmpTable{ width:100%; margin-top:8px; border-collapse:collapse; font-size:13px; table-layout:auto; }
 .cmpTable th{ background:var(--brand); color:#fff; padding:5px 6px; font-size:12px; text-align:right; }
 .cmpTable th:first-child, .cmpTable td:first-child{ text-align:left; }
@@ -761,10 +768,10 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 
 /* Express Cash monthly rental (bottom of Payment Detail) */
 .ecRental{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-top:10px; padding:8px 10px;
-  border-top:1px dashed #f0b4b4; }
+  background:#eaf7ec; border:1px solid #c6e8cc; border-radius:8px; }
 .ecRental[hidden]{ display:none !important; }
-.ecRental span{ font-size:12px; font-weight:800; color:#d71920; letter-spacing:.02em; }
-.ecRental b{ font-size:18px; font-weight:800; color:#d71920; }
+.ecRental span{ font-size:12px; font-weight:800; color:#2e7d32; letter-spacing:.02em; }
+.ecRental b{ font-size:18px; font-weight:800; color:#2e7d32; }
 /* 3W / BIKE: facility above the Max Facility Value */
 tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .ltvOverLbl{ color:#d71920 !important; font-weight:800 !important; }
