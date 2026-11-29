@@ -3988,13 +3988,14 @@ function ecShow(v) {
 }
 function ecKey(d) { return [d.facilityAmount, d.bic, d.insurance, d.stampDuty, d.irr].join("|"); }
 const EC_MONTHS = "12";   /* Express Cash is limited to 12 months: always shown for 12 months */
-function ecIsCurrent(d) { return String(d.productType).toUpperCase() === EC_PRODUCT && String(Number(d.period)) === EC_MONTHS; }
+/* PRODUCT TYPE is already Express Cash: the row is not shown (the Monthly Rental above is the Express Cash rental) */
+function ecIsExpress(d) { return /EXPRESS/i.test(String(d.productType || "")); }
 
 function ecFollow(result) {
   if (!window.__mc || ecRunning) return;               /* Standalone app (local calculator) only */
   const d = collectInputData();
   if (!qNum(d.facilityAmount) || !qNum(d.irr)) { ecShow(""); ecLastKey = ""; return; }
-  if (ecIsCurrent(d)) { ecShow(result.monthlyRental); ecLastKey = ""; return; }
+  if (ecIsExpress(d)) { ecShow(""); ecLastKey = ""; return; }
   if (ecKey(d) === ecLastKey) return;
   clearTimeout(ecTimer);
   ecTimer = setTimeout(ecRun, 400);
@@ -4004,7 +4005,7 @@ async function ecRun() {
   if (ecRunning || cmpRunning) return;
   if (calcInFlight) { ecTimer = setTimeout(ecRun, 300); return; }
   const base = collectInputData(), key = ecKey(base);
-  if (key === ecLastKey || ecIsCurrent(base)) return;
+  if (key === ecLastKey || ecIsExpress(base)) return;
   ecRunning = true; calcInFlight = true;
   let v = "";
   try {
