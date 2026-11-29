@@ -3,6 +3,10 @@
 ## Owner preferences
 - Explain to the owner in **Sinhala**, keeping technical terms in English (e.g. "Script property එක set කරන්න").
 - The owner is not a developer: give click-by-click steps, and warn before anything that shows secrets on screen.
+- **Target app (owner decision 2026-11-29)**: every future change request is for the **MasterCAL Standalone app**
+  (`Standalone/` + the GitHub link https://drcjayawardena.github.io/MasterCAL/standalone/ and the `/exec?app=standalone`
+  staff link), unless the owner explicitly names another part. Touch `FrontEND/` / `BackEND/` only when the Standalone
+  change needs it.
 
 ## Architecture
 - **Local working copy**: `C:\Users\Pentium\Documents\Project\MasterCAL` (older folders under `Documents\Ravi` are history only).
