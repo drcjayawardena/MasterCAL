@@ -803,6 +803,7 @@ function showOutputs(result) {
   applyExpress(result.express);
   cmpFollow();
   ecFollow(result);
+  stFollow();
 }
 
 
@@ -3613,15 +3614,17 @@ async function budgetMaxFacility(calc, base, period, budget) {
    Rules (owner, 2026-11-29):
      Auto Loan     capital outstanding + 10% of the capital outstanding
      Express Cash  the full balance as at the settlement date (Balance of the schedule after month N), no other charge
-     Other         capital outstanding + 80% of the future interest
+     Other         capital outstanding + 80% of the future interest (the % can be changed; empty = 80%)
+   The rule always follows PRODUCT TYPE (Facility Details); an open EARLY SETTLEMENT is calculated again when the inputs change.
    Rentals and bullet payments up to month N are taken as paid.
 ========================================================= */
 const EXPRESS_MAX_MONTHS = 12;   /* Express Cash facilities are limited to 12 months */
 const ST_RULES = {
   auto:    { name: "Auto Loan",    text: "Capital outstanding + 10% of the capital outstanding" },
   express: { name: "Express Cash", text: "Full balance as at the settlement date" },
-  other:   { name: "Other", text: "Capital outstanding + 80% of the future interest" }
+  other:   { name: "Other", text: "Capital outstanding + the % below of the future interest" }
 };
+const ST_OTHER_PCT = 80;   /* Other facility: default % of the future interest */
 function stRuleFor(product) {
   const p = String(product || "").toUpperCase().replace(/\s+/g, " ");
   if (/EXPRESS/.test(p)) return "express";
@@ -3641,9 +3644,8 @@ function setupSettlement() {
   box.innerHTML =
     '<div class="stForm">' +
       '<input id="stMonth" type="number" inputmode="numeric" min="1" placeholder="Settle after month" title="Settle after month">' +
-      '<select id="stRule" title="Settlement rule">' +
-        Object.keys(ST_RULES).map(function (k) { return '<option value="' + k + '">' + ST_RULES[k].name + '</option>'; }).join("") +
-      '</select>' +
+      '<label id="stPctBox" class="stPct" title="Other facility: % of the future interest charged (empty = ' + ST_OTHER_PCT + '%)">' +
+        '<input id="stPct" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="' + ST_OTHER_PCT + '"><span>%</span></label>' +
       '<button type="button" id="stGo" class="cmpBtn">🏁 Calculate</button>' +
     '</div>' +
     '<div id="stOut" class="stOut"></div>';
@@ -3651,19 +3653,44 @@ function setupSettlement() {
   const go = function () { settleRun(); };
   document.getElementById("stGo").addEventListener("click", go);
   document.getElementById("stMonth").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); go(); } });
-  document.getElementById("stRule").addEventListener("change", function () { this.dataset.manual = "1"; if (stLast) settleRun(); });
+  /* a new % is applied at once (no new calculation is needed) */
+  document.getElementById("stPct").addEventListener("input", function () { if (stLast && stLast.key === stKey()) settleRun(); });
+}
+
+/* the settlement rule always comes from PRODUCT TYPE (Facility Details); the % box is only for "Other" */
+function stRuleNow() { return stRuleFor(value("productType")); }
+function stPctNow() {
+  const v = String(value("stPct")).trim();
+  const n = Number(v);
+  return v !== "" && isFinite(n) && n >= 0 ? n : ST_OTHER_PCT;
+}
+function stShowRule() {
+  const box = document.getElementById("stPctBox");
+  if (box) box.hidden = stRuleNow() !== "other";
+}
+
+/* after every calculation: an open EARLY SETTLEMENT follows the inputs (product type, facility, IRR, period ...) */
+var stTimer = 0;
+function stFollow() {
+  const st = document.getElementById("stBox");
+  if (!st || st.hidden) return;
+  stShowRule();
+  if (!Math.round(Number(value("stMonth")) || 0)) return;
+  if (stLast && stLast.key === stKey() && stLast.rule === stRuleNow()) return;
+  clearTimeout(stTimer);
+  stTimer = setTimeout(function () {
+    if (calcInFlight || cmpRunning || ecRunning) { stFollow(); return; }
+    settleRun();
+  }, 500);
 }
 
 /* EARLY SETTLEMENT shown: the rule follows the product (unless changed by hand for this product);
    a result for other inputs is cleared */
 function settleOpen() {
-  const d = collectInputData();
-  const rule = document.getElementById("stRule");
-  if (rule && (!rule.dataset.manual || rule.dataset.product !== d.productType)) { rule.value = stRuleFor(d.productType); rule.dataset.manual = ""; }
-  if (rule) rule.dataset.product = d.productType;
-  const out = document.getElementById("stOut");
-  if (out && (!stLast || stLast.key !== stKey())) { stLast = null; out.innerHTML = ""; }
-  const m = document.getElementById("stMonth"); if (m && !isPhone()) m.focus();
+  stShowRule();
+  const m = document.getElementById("stMonth");
+  if (m && Math.round(Number(m.value) || 0)) settleRun();   /* the inputs may have changed while it was hidden */
+  else if (m && !isPhone()) m.focus();
 }
 function stKey() { return cmpKey(collectInputData()) + "|" + value("period"); }
 
@@ -3762,7 +3789,7 @@ function stParseSchedule(rows, facility, period) {
   return byMonth;
 }
 
-function stFigures(sched, period, n, rule) {
+function stFigures(sched, period, n, rule, pct) {
   let paid = 0, futureInt = 0, remaining = 0;
   for (let m = 1; m <= period; m++) {
     const r = sched[m]; if (!r) continue;
@@ -3772,14 +3799,15 @@ function stFigures(sched, period, n, rule) {
   let charge, total;
   if (rule === "auto") { charge = cap * 0.10; total = cap + charge; }
   else if (rule === "express") { charge = 0; total = cap; }
-  else { charge = futureInt * 0.80; total = cap + charge; }
+  else { charge = futureInt * (pct == null ? ST_OTHER_PCT : pct) / 100; total = cap + charge; }
   return { n: n, paid: paid, cap: cap, futureInt: futureInt, remaining: remaining, charge: charge, total: total, saving: remaining - total };
 }
 
 async function settleRun() {
   const out = document.getElementById("stOut"), btn = document.getElementById("stGo");
   const d = collectInputData(), period = Number(d.period) || 0, n = Math.round(Number(value("stMonth")) || 0);
-  const rule = value("stRule") || stRuleFor(d.productType);
+  const rule = stRuleFor(d.productType), pct = stPctNow();
+  stShowRule();
   if (!qNum(d.facilityAmount) || !qNum(d.irr) || !period) { out.innerHTML = '<p class="vcErr">Enter the facility amount, IRR and period first.</p>'; return; }
   if (rule === "express" && period > EXPRESS_MAX_MONTHS) { out.innerHTML = '<p class="vcErr">Express Cash is limited to ' + EXPRESS_MAX_MONTHS + ' months. Change the period (now ' + period + ' months).</p>'; return; }
   if (!n || n < 1 || n >= period) { out.innerHTML = '<p class="vcErr">Enter a month from 1 to ' + (period - 1) + '.</p>'; return; }
@@ -3792,17 +3820,19 @@ async function settleRun() {
       if (!r || !r.rentalSchedule) throw new Error("No rental schedule came back.");
       stLast = { key: key, sched: stParseSchedule(r.rentalSchedule, d.facilityAmount, period) };
     }
-    const f = stFigures(stLast.sched, period, n, rule);
+    stLast.rule = rule;
+    const f = stFigures(stLast.sched, period, n, rule, pct);
     if (!(f.cap > 0)) { const bad = stLast.sched.diag; stLast = null; throw new Error("The capital outstanding after month " + n + " came out as 0. " + bad); }
     const money = function (v) { return "Rs " + qMoney(Math.round(v * 100) / 100); };
     const row = function (k, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + escapeHtml(k) + '</td><td>' + v + '</td></tr>'; };
     const chargeLabel = rule === "auto" ? "Settlement charge (10% of capital outstanding)"
-                      : "Settlement charge (80% of future interest " + money(f.futureInt) + ")";
+                      : "Settlement charge (" + pct + "% of future interest " + money(f.futureInt) + ")";
     const h = '<table class="stTable">' +
       (rule === "express"
         ? row("Full balance as at month " + n, money(f.total), "big")
         : row("Capital outstanding after month " + n, money(f.cap)) + row(chargeLabel, money(f.charge)) + row("Amount to settle", money(f.total), "big")) +
-      '</table><p class="vcHint">Rule: <b>' + escapeHtml(ST_RULES[rule].name) + '</b> – ' + escapeHtml(ST_RULES[rule].text) + '. Estimate only.</p>';
+      '</table><p class="vcHint">Product type <b>' + escapeHtml(d.productType || "-") + '</b> → rule <b>' + escapeHtml(ST_RULES[rule].name) + '</b>: ' +
+      escapeHtml(rule === "other" ? "Capital outstanding + " + pct + "% of the future interest" : ST_RULES[rule].text) + '. Estimate only.</p>';
     out.innerHTML = h;
   } catch (e) {
     out.innerHTML = '<p class="vcErr">Could not calculate: ' + escapeHtml(e && e.message ? e.message : e) + '</p>';
