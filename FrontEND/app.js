@@ -225,6 +225,7 @@ function init() {
   setupTabs();
   ["facilityAmount", "insurance"].forEach(function (id) { mcMoney(document.getElementById(id)); });
   setupCompare();
+  setupBudget();
   setupWhatsAppQuotes();
 
   /* Gate: log in before doing anything. */
@@ -1657,6 +1658,7 @@ function setupTabs() {
       if (which === "threewheel" && !wasActive) load3W(true);
       if (which === "bike" && !wasActive) loadBike(true);
       if (which === "vcheck") setupVehicleCheck();
+      if (which === "settle") settleOpen();
     });
   });
 }
@@ -3463,6 +3465,266 @@ async function comparePeriods(btn) {
 /* the comparison rows, when they belong to the current inputs */
 function cmpRowsNow() {
   return cmpLast && !cmpHidden && cmpLast.key === cmpKey(collectInputData()) ? cmpLast.rows : null;
+}
+
+/* Standalone app only (build_standalone.js sets this to true): the features below run many calculations,
+   which is instant on the device but would be slow on the server. */
+const MC_STANDALONE = false;
+
+/* Run calculations of the 4W calculator one after another, then calculate the current inputs again
+   (the calculator holds the last one), as Compare periods does. */
+async function mcBatchCalc(fn) {
+  await waitFor(function () { return !calcInFlight && !cmpRunning && !ecRunning; }, 30000);
+  calcInFlight = true; cmpRunning = true;
+  try { return await fn(function (d) { return api("calcInputs", [d]); }); }
+  finally {
+    calcInFlight = false; calcLastKey = ""; calcSent = null; calcEpoch++; calcCache = {}; calcCacheN = 0;
+    cmpRunning = false;
+    saveInputs();
+  }
+}
+
+
+/* =========================================================
+   REVERSE CALCULATOR (4W, Standalone app): the customer's monthly budget -> the highest facility amount
+   for 12 · 24 · 36 · 48 · 60 months (and the current period), with the current product, IRR, charges and
+   bullet payments. The facility is rounded down to Rs 1,000, so the rental is never above the budget.
+   Tap a row to put that facility and period into the calculator.
+========================================================= */
+function setupBudget() {
+  const card = document.getElementById("chargesSection");
+  if (!MC_STANDALONE || !card || document.getElementById("bgBox")) return;
+  const box = document.createElement("div");
+  box.className = "cmpBox bgBox";
+  box.id = "bgBox";
+  box.innerHTML = '<div class="bgBar"><input id="bgAmount" type="text" inputmode="decimal" placeholder="Customer\'s monthly budget (Rs)">' +
+    '<button type="button" id="bgBtn" class="cmpBtn">💰 Max facility</button></div><div id="bgOut"></div>';
+  card.appendChild(box);
+  const amt = mcMoney(document.getElementById("bgAmount"));
+  const go = function () { budgetRun(document.getElementById("bgBtn")); };
+  box.querySelector("#bgBtn").addEventListener("click", go);
+  amt.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); amt.blur(); go(); } });
+}
+
+async function budgetRun(btn) {
+  const out = document.getElementById("bgOut");
+  const budget = qNum(value("bgAmount"));
+  const base = collectInputData();
+  if (!budget) { out.innerHTML = '<p class="vcErr">Enter the customer\'s monthly budget.</p>'; return; }
+  if (!qNum(base.irr)) { out.innerHTML = '<p class="vcErr">Enter the IRR first (product, IRR and charges are taken from the calculator).</p>'; return; }
+  const cur = Number(base.period) || 0;
+  const periods = [12, 24, 36, 48, 60];
+  if (cur && periods.indexOf(cur) < 0) periods.push(cur);
+  periods.sort(function (a, b) { return a - b; });
+  btn.disabled = true;
+  out.innerHTML = '<p class="vcHint">Calculating…</p>';
+  let rows;
+  try {
+    rows = await mcBatchCalc(async function (calc) {
+      const res = [];
+      for (let i = 0; i < periods.length; i++) res.push(await budgetMaxFacility(calc, base, periods[i], budget));
+      return res;
+    });
+  } catch (e) {
+    out.innerHTML = '<p class="vcErr">Could not calculate: ' + escapeHtml(e && e.message ? e.message : e) + '</p>';
+    return;
+  } finally { btn.disabled = false; }
+  const bl = quoteBullets().length;
+  out.innerHTML = '<table class="cmpTable bgTable"><thead><tr><th>Period</th><th>Max Facility</th><th>Monthly Rental</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      return '<tr data-f="' + r.f + '" data-p="' + r.p + '"' + (r.p === cur ? ' class="cur"' : '') + '><td>' + r.p + ' months</td><td>' +
+        (r.f ? 'Rs ' + qMoney(r.f) : '-') + '</td><td>' + (r.f ? escapeHtml(r.rental) : '-') + '</td></tr>';
+    }).join("") + '</tbody></table>' +
+    '<p class="vcHint">Budget Rs ' + qMoney(budget) + ' · ' + escapeHtml(base.productType || "") + ' · IRR ' + escapeHtml(base.irr) + '%' +
+    (bl ? ' · including the bullet payments (' + bl + ')' : '') + '. Tap a row to use it in the calculator.</p>';
+  out.querySelectorAll("tr[data-f]").forEach(function (tr) {
+    if (!Number(tr.dataset.f)) return;
+    tr.style.cursor = "pointer";
+    tr.addEventListener("click", function () {
+      document.getElementById("facilityAmount").value = tr.dataset.f;
+      document.getElementById("period").value = tr.dataset.p;
+      saveInputs();
+      const fa = document.getElementById("facilityAmount");
+      if (fa && fa.scrollIntoView) fa.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  });
+}
+
+/* The highest facility (multiple of Rs 1,000) whose monthly rental is not above the budget.
+   The rental grows (almost) in a straight line with the facility, so a few steps are enough. */
+async function budgetMaxFacility(calc, base, period, budget) {
+  const STEP = 1000;
+  const memo = {};
+  const rentalAt = async function (f) {
+    if (memo[f]) return memo[f];
+    const r = await calc(Object.assign({}, base, { facilityAmount: String(f), period: String(period), withSchedule: false }));
+    const o = (r && r.outputs) || {};
+    return (memo[f] = { v: qNum(o.monthlyRental), s: o.monthlyRental || "" });
+  };
+  let lo = 0, loV = 0, hi = Math.ceil(budget * period / STEP) * STEP, hiR = await rentalAt(hi);
+  if (!hiR.v) return { p: period, f: 0 };
+  /* the facility can be no more than budget × months (the rental also pays interest), so hi is above the answer */
+  while (hiR.v <= budget && hi < 1e10) { lo = hi; loV = hiR.v; hi *= 2; hiR = await rentalAt(hi); }
+  for (let i = 0; i < 40 && hi - lo > STEP; i++) {
+    if (!(hiR.v > loV)) break;
+    let g = lo + (budget - loV) * (hi - lo) / (hiR.v - loV);           /* straight line between lo and hi */
+    g = Math.floor(g / STEP) * STEP;
+    if (g <= lo) g = lo + STEP;
+    if (g >= hi) g = hi - STEP;
+    const r = await rentalAt(g);
+    if (r.v <= budget) {
+      lo = g; loV = r.v;
+      const up = await rentalAt(g + STEP);                               /* one step up: is g already the answer? */
+      if (up.v > budget) { hi = g + STEP; hiR = up; break; }
+      lo = g + STEP; loV = up.v;
+    } else { hi = g; hiR = r; }
+  }
+  if (!lo) return { p: period, f: 0 };
+  return { p: period, f: lo, rental: (await rentalAt(lo)).s };
+}
+
+
+/* =========================================================
+   EARLY SETTLEMENT (Settlement tab, Standalone app): what the customer pays to close the CURRENT 4W
+   calculation (product, facility, IRR, period, bullet payments) after month N, from its rental schedule.
+   Rules (owner, 2026-11-29):
+     Auto Loan     capital outstanding + 10% of the capital outstanding
+     Express Cash  the full balance (all the remaining rentals)
+     Other         capital outstanding + 80% of the future interest
+   Rentals and bullet payments up to month N are taken as paid.
+========================================================= */
+const ST_RULES = {
+  auto:    { name: "Auto Loan",    text: "Capital outstanding + 10% of the capital outstanding" },
+  express: { name: "Express Cash", text: "Full balance (all remaining rentals)" },
+  other:   { name: "Other facility", text: "Capital outstanding + 80% of the future interest" }
+};
+function stRuleFor(product) {
+  const p = String(product || "").toUpperCase().replace(/\s+/g, " ");
+  if (/EXPRESS/.test(p)) return "express";
+  if (/AUTO ?LOAN/.test(p)) return "auto";
+  return "other";
+}
+var stLast = null;   /* { key, sched } the schedule of the last calculation shown */
+
+function setupSettlement() {
+  const panel = document.getElementById("settlePanel");
+  if (!panel || panel.dataset.ready) return;
+  panel.dataset.ready = "1";
+  panel.innerHTML =
+    '<h2 class="stTitle">🏁 Early settlement</h2>' +
+    '<p class="vcHint">Uses the facility on the <b>4W</b> tab (product, facility amount, IRR, period and bullet payments). Change it there, then come back.</p>' +
+    '<div id="stFacility" class="stFacility"></div>' +
+    '<div class="stForm">' +
+      '<label><span>Settle after month</span><input id="stMonth" type="number" inputmode="numeric" min="1" placeholder="e.g. 18"></label>' +
+      '<label><span>Settlement rule</span><select id="stRule">' +
+        Object.keys(ST_RULES).map(function (k) { return '<option value="' + k + '">' + ST_RULES[k].name + '</option>'; }).join("") +
+      '</select></label>' +
+      '<button type="button" id="stGo" class="vcGo">Calculate</button>' +
+    '</div>' +
+    '<div id="stOut" class="stOut"></div>';
+  const go = function () { settleRun(); };
+  document.getElementById("stGo").addEventListener("click", go);
+  document.getElementById("stMonth").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  document.getElementById("stRule").addEventListener("change", function () { this.dataset.manual = "1"; if (stLast) settleRun(); });
+}
+
+/* opening the tab: show the 4W facility it will use */
+function settleOpen() {
+  setupSettlement();
+  const d = collectInputData(), bl = quoteBullets().length;
+  const rule = document.getElementById("stRule");
+  if (rule && (!rule.dataset.manual || rule.dataset.product !== d.productType)) { rule.value = stRuleFor(d.productType); rule.dataset.manual = ""; }
+  if (rule) rule.dataset.product = d.productType;
+  const cell = function (k, v) { return '<div><span>' + escapeHtml(k) + '</span><b>' + escapeHtml(v || "-") + '</b></div>'; };
+  document.getElementById("stFacility").innerHTML =
+    cell("Product", d.productType) + cell("Facility Amount", qNum(d.facilityAmount) ? "Rs " + qMoney(d.facilityAmount) : "") +
+    cell("IRR", d.irr ? d.irr + "%" : "") + cell("Period", d.period ? d.period + " months" : "") +
+    cell("Bullet payments", bl ? String(bl) : "None");
+  const out = document.getElementById("stOut");
+  if (stLast && stLast.key !== stKey()) { stLast = null; out.innerHTML = ""; }
+}
+function stKey() { return cmpKey(collectInputData()) + "|" + value("period"); }
+
+/* the rental schedule rows -> { month: {rental, interest, capital, balance} } (columns found by their headings) */
+function stParseSchedule(rows, facility) {
+  const head = (rows[0] || []).map(function (h) { return String(h == null ? "" : h).toLowerCase(); });
+  const col = function (re) { for (let i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
+  const cMonth = col(/^\s*(no|#|month|mon|period|inst)/), cBal = col(/bal|outstanding/), cInt = col(/interest|int\b/),
+        cCap = col(/capital|principal|cap\b/), cRent = col(/rental|instal|payment|amount/);
+  if (cBal < 0 && cCap < 0) throw new Error("The rental schedule has no Balance / Capital column (headings: " + (rows[0] || []).join(", ") + ").");
+  if (cInt < 0 && cRent < 0) throw new Error("The rental schedule has no Interest / Rental column (headings: " + (rows[0] || []).join(", ") + ").");
+  const byMonth = {};
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i] || [];
+    const m = cMonth >= 0 ? Math.round(qNum(r[cMonth])) : i;
+    if (!m || byMonth[m]) continue;
+    const rent = cRent >= 0 ? qNum(r[cRent]) : 0, int = cInt >= 0 ? qNum(r[cInt]) : 0, cap = cCap >= 0 ? qNum(r[cCap]) : 0;
+    byMonth[m] = { rental: cRent >= 0 ? rent : cap + int, interest: cInt >= 0 ? int : rent - cap, capital: cCap >= 0 ? cap : rent - int,
+                   balance: cBal >= 0 ? qNum(r[cBal]) : null };
+  }
+  /* no Balance column: facility − capital paid so far */
+  if (cBal < 0) { let b = qNum(facility); Object.keys(byMonth).map(Number).sort(function (a, b2) { return a - b2; }).forEach(function (m) { b -= byMonth[m].capital; byMonth[m].balance = b; }); }
+  return byMonth;
+}
+
+function stFigures(sched, period, n, rule) {
+  let paid = 0, futureInt = 0, remaining = 0;
+  for (let m = 1; m <= period; m++) {
+    const r = sched[m]; if (!r) continue;
+    if (m <= n) paid += r.rental; else { futureInt += r.interest; remaining += r.rental; }
+  }
+  const cap = sched[n] ? Math.max(0, sched[n].balance) : 0;
+  let charge, total;
+  if (rule === "auto") { charge = cap * 0.10; total = cap + charge; }
+  else if (rule === "express") { total = remaining; charge = remaining - cap; }
+  else { charge = futureInt * 0.80; total = cap + charge; }
+  return { n: n, paid: paid, cap: cap, futureInt: futureInt, remaining: remaining, charge: charge, total: total, saving: remaining - total };
+}
+
+async function settleRun() {
+  const out = document.getElementById("stOut"), btn = document.getElementById("stGo");
+  const d = collectInputData(), period = Number(d.period) || 0, n = Math.round(Number(value("stMonth")) || 0);
+  const rule = value("stRule") || stRuleFor(d.productType);
+  if (!qNum(d.facilityAmount) || !qNum(d.irr) || !period) { out.innerHTML = '<p class="vcErr">Complete the calculation on the 4W tab first (facility amount, IRR and period).</p>'; return; }
+  if (!n || n < 1 || n >= period) { out.innerHTML = '<p class="vcErr">Enter a month from 1 to ' + (period - 1) + '.</p>'; return; }
+  btn.disabled = true;
+  out.innerHTML = '<p class="vcHint">Calculating…</p>';
+  try {
+    const key = stKey();
+    if (!stLast || stLast.key !== key) {
+      const r = await mcBatchCalc(function (calc) { return calc(Object.assign({}, d, { withSchedule: true })); });
+      if (!r || !r.rentalSchedule) throw new Error("No rental schedule came back.");
+      stLast = { key: key, sched: stParseSchedule(r.rentalSchedule, d.facilityAmount) };
+    }
+    const f = stFigures(stLast.sched, period, n, rule);
+    const money = function (v) { return "Rs " + qMoney(Math.round(v * 100) / 100); };
+    const row = function (k, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + escapeHtml(k) + '</td><td>' + v + '</td></tr>'; };
+    const chargeLabel = rule === "auto" ? "Settlement charge (10% of capital outstanding)"
+                      : rule === "express" ? "Future interest (charged in full)"
+                      : "Settlement charge (80% of future interest " + money(f.futureInt) + ")";
+    let h = '<table class="stTable">' +
+      row("Rentals paid (months 1–" + n + ", incl. bullets)", money(f.paid)) +
+      row("Capital outstanding after month " + n, money(f.cap)) +
+      row(chargeLabel, money(f.charge)) +
+      row("Amount to settle", money(f.total), "big") +
+      row("Remaining rentals if not settled (months " + (n + 1) + "–" + period + ")", money(f.remaining)) +
+      (f.saving >= 0 ? row("Customer saves", money(f.saving), "save")
+                     : row("Settling costs more than paying normally", '<span class="stNeg">' + money(-f.saving) + ' more</span>')) +
+      '</table><p class="vcHint">Rule: <b>' + escapeHtml(ST_RULES[rule].name) + '</b> – ' + escapeHtml(ST_RULES[rule].text) + '. Estimate only.</p>';
+    /* the same every 6 months, to compare */
+    const marks = [];
+    for (let m = 6; m < period; m += 6) marks.push(m);
+    if (marks.indexOf(n) < 0) marks.push(n);
+    marks.sort(function (a, b) { return a - b; });
+    h += '<h3 class="stSub">Settlement amount by month</h3><table class="cmpTable"><thead><tr><th>After month</th><th>Capital outstanding (Rs)</th><th>Amount to settle (Rs)</th><th>Saves (Rs)</th></tr></thead><tbody>' +
+      marks.map(function (m) {
+        const x = stFigures(stLast.sched, period, m, rule);
+        return '<tr' + (m === n ? ' class="cur"' : '') + '><td>' + m + '</td><td>' + qMoney(x.cap) + '</td><td>' + qMoney(x.total) + '</td><td>' + (x.saving >= 0 ? qMoney(x.saving) : '<span class="stNeg">' + qMoney(-x.saving) + ' more</span>') + '</td></tr>';
+      }).join("") + '</tbody></table>';
+    out.innerHTML = h;
+  } catch (e) {
+    out.innerHTML = '<p class="vcErr">Could not calculate: ' + escapeHtml(e && e.message ? e.message : e) + '</p>';
+  } finally { btn.disabled = false; }
 }
 
 
