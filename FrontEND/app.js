@@ -3589,13 +3589,13 @@ async function budgetMaxFacility(calc, base, period, budget) {
    calculation (product, facility, IRR, period, bullet payments) after month N, from its rental schedule.
    Rules (owner, 2026-11-29):
      Auto Loan     capital outstanding + 10% of the capital outstanding
-     Express Cash  the full balance (all the remaining rentals)
+     Express Cash  the full balance as at the settlement date (Balance of the schedule after month N), no other charge
      Other         capital outstanding + 80% of the future interest
    Rentals and bullet payments up to month N are taken as paid.
 ========================================================= */
 const ST_RULES = {
   auto:    { name: "Auto Loan",    text: "Capital outstanding + 10% of the capital outstanding" },
-  express: { name: "Express Cash", text: "Full balance (all remaining rentals)" },
+  express: { name: "Express Cash", text: "Full balance as at the settlement date" },
   other:   { name: "Other facility", text: "Capital outstanding + 80% of the future interest" }
 };
 function stRuleFor(product) {
@@ -3676,7 +3676,7 @@ function stFigures(sched, period, n, rule) {
   const cap = sched[n] ? Math.max(0, sched[n].balance) : 0;
   let charge, total;
   if (rule === "auto") { charge = cap * 0.10; total = cap + charge; }
-  else if (rule === "express") { total = remaining; charge = remaining - cap; }
+  else if (rule === "express") { charge = 0; total = cap; }
   else { charge = futureInt * 0.80; total = cap + charge; }
   return { n: n, paid: paid, cap: cap, futureInt: futureInt, remaining: remaining, charge: charge, total: total, saving: remaining - total };
 }
@@ -3700,27 +3700,13 @@ async function settleRun() {
     const money = function (v) { return "Rs " + qMoney(Math.round(v * 100) / 100); };
     const row = function (k, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + escapeHtml(k) + '</td><td>' + v + '</td></tr>'; };
     const chargeLabel = rule === "auto" ? "Settlement charge (10% of capital outstanding)"
-                      : rule === "express" ? "Future interest (charged in full)"
                       : "Settlement charge (80% of future interest " + money(f.futureInt) + ")";
-    let h = '<table class="stTable">' +
+    const h = '<table class="stTable">' +
       row("Rentals paid (months 1–" + n + ", incl. bullets)", money(f.paid)) +
-      row("Capital outstanding after month " + n, money(f.cap)) +
-      row(chargeLabel, money(f.charge)) +
-      row("Amount to settle", money(f.total), "big") +
-      row("Remaining rentals if not settled (months " + (n + 1) + "–" + period + ")", money(f.remaining)) +
-      (f.saving >= 0 ? row("Customer saves", money(f.saving), "save")
-                     : row("Settling costs more than paying normally", '<span class="stNeg">' + money(-f.saving) + ' more</span>')) +
+      (rule === "express"
+        ? row("Full balance as at month " + n, money(f.total), "big")
+        : row("Capital outstanding after month " + n, money(f.cap)) + row(chargeLabel, money(f.charge)) + row("Amount to settle", money(f.total), "big")) +
       '</table><p class="vcHint">Rule: <b>' + escapeHtml(ST_RULES[rule].name) + '</b> – ' + escapeHtml(ST_RULES[rule].text) + '. Estimate only.</p>';
-    /* the same every 6 months, to compare */
-    const marks = [];
-    for (let m = 6; m < period; m += 6) marks.push(m);
-    if (marks.indexOf(n) < 0) marks.push(n);
-    marks.sort(function (a, b) { return a - b; });
-    h += '<h3 class="stSub">Settlement amount by month</h3><table class="cmpTable"><thead><tr><th>After month</th><th>Capital outstanding (Rs)</th><th>Amount to settle (Rs)</th><th>Saves (Rs)</th></tr></thead><tbody>' +
-      marks.map(function (m) {
-        const x = stFigures(stLast.sched, period, m, rule);
-        return '<tr' + (m === n ? ' class="cur"' : '') + '><td>' + m + '</td><td>' + qMoney(x.cap) + '</td><td>' + qMoney(x.total) + '</td><td>' + (x.saving >= 0 ? qMoney(x.saving) : '<span class="stNeg">' + qMoney(-x.saving) + ' more</span>') + '</td></tr>';
-      }).join("") + '</tbody></table>';
     out.innerHTML = h;
   } catch (e) {
     out.innerHTML = '<p class="vcErr">Could not calculate: ' + escapeHtml(e && e.message ? e.message : e) + '</p>';
