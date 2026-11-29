@@ -3836,7 +3836,7 @@ async function quotePdf(q, btn) {
 
 /* =========================================================
    EXPRESS CASH MONTHLY RENTAL (4W, Standalone app): after every calculation the same facility is also
-   calculated as EXPRESS CASH (by the normal calculator), shown in light green (information only) at the bottom of Payment Detail.
+   calculated as EXPRESS CASH for 12 months (by the normal calculator), shown in light green (information only) at the bottom of Payment Detail.
    Then the current inputs are calculated again, so the screen is unchanged. Only in the Standalone app,
    where a calculation is instant (on the server it would make every calculation three times slower).
 ========================================================= */
@@ -3852,7 +3852,7 @@ function ecBox() {
     b.id = "ecRental";
     b.className = "ecRental";
     b.hidden = true;
-    b.innerHTML = '<span>EXPRESS CASH MONTHLY RENTAL</span><b id="ecRentalValue"></b>';
+    b.innerHTML = '<span>EXPRESS CASH MONTHLY RENTAL (12 MONTHS)</span><b id="ecRentalValue"></b>';
     card.appendChild(b);
   }
   return b;
@@ -3863,12 +3863,14 @@ function ecShow(v) {
   document.getElementById("ecRentalValue").textContent = v || "";
 }
 function ecKey(d) { return [d.facilityAmount, d.bic, d.insurance, d.stampDuty, d.irr].join("|"); }
+const EC_MONTHS = "12";   /* Express Cash is limited to 12 months: always shown for 12 months */
+function ecIsCurrent(d) { return String(d.productType).toUpperCase() === EC_PRODUCT && String(Number(d.period)) === EC_MONTHS; }
 
 function ecFollow(result) {
   if (!window.__mc || ecRunning) return;               /* Standalone app (local calculator) only */
   const d = collectInputData();
   if (!qNum(d.facilityAmount) || !qNum(d.irr)) { ecShow(""); ecLastKey = ""; return; }
-  if (String(d.productType).toUpperCase() === EC_PRODUCT) { ecShow(result.monthlyRental); ecLastKey = ""; return; }
+  if (ecIsCurrent(d)) { ecShow(result.monthlyRental); ecLastKey = ""; return; }
   if (ecKey(d) === ecLastKey) return;
   clearTimeout(ecTimer);
   ecTimer = setTimeout(ecRun, 400);
@@ -3878,11 +3880,11 @@ async function ecRun() {
   if (ecRunning || cmpRunning) return;
   if (calcInFlight) { ecTimer = setTimeout(ecRun, 300); return; }
   const base = collectInputData(), key = ecKey(base);
-  if (key === ecLastKey || String(base.productType).toUpperCase() === EC_PRODUCT) return;
+  if (key === ecLastKey || ecIsCurrent(base)) return;
   ecRunning = true; calcInFlight = true;
   let v = "";
   try {
-    const r = await api("calcInputs", [Object.assign({}, base, { productType: EC_PRODUCT, withSchedule: false })]);
+    const r = await api("calcInputs", [Object.assign({}, base, { productType: EC_PRODUCT, period: EC_MONTHS, withSchedule: false })]);
     v = (r && r.outputs && r.outputs.monthlyRental) || "";
   } catch (e) { v = ""; }
   finally {
