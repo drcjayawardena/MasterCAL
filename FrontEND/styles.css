@@ -747,11 +747,12 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 /* PDF quotation page (drawn off screen, A4 width) */
 .qtPage{ position:fixed; left:-10000px; top:0; width:794px; padding:48px 56px; box-sizing:border-box; background:#fff; color:#1c2b20;
   font-family:"Noto Sans Sinhala","Iskoola Pota","Nirmala UI",Arial,sans-serif; font-size:16px; line-height:1.5; }
-.qtHead{ display:flex; align-items:center; gap:14px; border-bottom:3px solid #1c5e3a; padding-bottom:14px; margin-bottom:18px; }
-.qtHead img{ width:56px; height:56px; border-radius:12px; }
-.qtHead b{ display:block; font-size:26px; color:#1c5e3a; }
-.qtHead span{ font-size:14px; color:#556; }
-.qtDate{ margin-left:auto; font-size:14px; color:#556; }
+.qtTop{ display:flex; align-items:baseline; gap:14px; margin-bottom:12px; }
+.qtTop h1{ margin:0 !important; }
+.qtDate{ margin-left:auto; font-size:14px; color:#556; white-space:nowrap; }
+/* MasterCAL logo as a faint watermark (centred on the page; drawn over the tables so their coloured rows do not hide it) */
+.qtPage > img.qtMark{ position:absolute; z-index:5; left:50%; top:50%; width:420px; height:420px; margin:-210px 0 0 -210px;
+  opacity:.08; pointer-events:none; }
 .qtPage h1{ font-size:22px; color:#1c5e3a; margin:0 0 12px; }
 .qtPage h2{ font-size:17px; color:#1c5e3a; margin:20px 0 8px; }
 .qtPage p{ margin:0 0 8px; }

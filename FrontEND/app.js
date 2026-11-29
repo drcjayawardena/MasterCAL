@@ -3518,9 +3518,10 @@ function quotePageHtml(q, lang) {
   const row = function (k, v, big) { return '<tr' + (big ? ' class="big"' : '') + '><td>' + escapeHtml(k) + '</td><td>' + escapeHtml(v) + '</td></tr>'; };
   const hasBullet = d.bullets && d.bullets.length;
   const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-  let h = '<div class="qtHead"><img src="https://drcjayawardena.github.io/MasterCAL/icons/icon-192.png" crossorigin="anonymous" alt="">' +
-    '<div><b>MasterCAL</b><span>Vehicle Leasing</span></div><div class="qtDate">' + escapeHtml(T.date) + ': ' + today + '</div></div>' +
-    '<h1>' + escapeHtml(T.titles[q.title] || q.title) + ' · ' + escapeHtml(T.heading) + '</h1>' +
+  /* no logo header: the MasterCAL logo is a faint watermark in the middle of the page */
+  let h = '<img class="qtMark" src="https://drcjayawardena.github.io/MasterCAL/icons/icon-512.png" crossorigin="anonymous" alt="">' +
+    '<div class="qtTop"><h1>' + escapeHtml(T.titles[q.title] || q.title) + ' · ' + escapeHtml(T.heading) + '</h1>' +
+    '<div class="qtDate">' + escapeHtml(T.date) + ': ' + today + '</div></div>' +
     '<p>' + escapeHtml(T.dear) + '</p><p>' + escapeHtml(T.intro(T.titles[q.title] || q.title)).replace(/\*/g, "") + '</p>' +
     '<table class="qtMain">' +
       (get("Facility Amount") ? row(T.facility, "Rs " + get("Facility Amount")) : "") +
