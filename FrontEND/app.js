@@ -3832,9 +3832,9 @@ async function settleRun() {
         ? row("Full balance as at month " + n, money(f.total), "big")
         : row("Capital outstanding after month " + n, money(f.cap)) + row(chargeLabel, money(f.charge)) + row("Amount to settle", money(f.total), "big")) +
       /* rentals (and bullets) the customer has paid by the settlement date: months 1–N (the settlement not included) */
-      row("Total paid till month " + n + " (rentals)", money(f.paid), "paid") +
+      row("Total rentals paid", money(f.paid), "paid") +
       /* everything the customer pays: those rentals + the settlement */
-      row("Total paid (rentals + settlement)", money(f.paid + f.total), "paid total") +
+      row("Total paid", money(f.paid + f.total), "paid total") +
       '</table><p class="vcHint">Product type <b>' + escapeHtml(d.productType || "-") + '</b> → rule <b>' + escapeHtml(ST_RULES[rule].name) + '</b>: ' +
       escapeHtml(rule === "other" ? "Capital outstanding + " + pct + "% of the future interest" : ST_RULES[rule].text) + '. Estimate only.</p>';
     out.innerHTML = h;
