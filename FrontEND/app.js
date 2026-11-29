@@ -3831,6 +3831,8 @@ async function settleRun() {
       (rule === "express"
         ? row("Full balance as at month " + n, money(f.total), "big")
         : row("Capital outstanding after month " + n, money(f.cap)) + row(chargeLabel, money(f.charge)) + row("Amount to settle", money(f.total), "big")) +
+      /* everything the customer has paid by the settlement date: rentals (and bullets) of months 1–N + the settlement */
+      row("Total paid till settlement (rentals 1–" + n + " " + money(f.paid) + " + settlement)", money(f.paid + f.total), "paid") +
       '</table><p class="vcHint">Product type <b>' + escapeHtml(d.productType || "-") + '</b> → rule <b>' + escapeHtml(ST_RULES[rule].name) + '</b>: ' +
       escapeHtml(rule === "other" ? "Capital outstanding + " + pct + "% of the future interest" : ST_RULES[rule].text) + '. Estimate only.</p>';
     out.innerHTML = h;
