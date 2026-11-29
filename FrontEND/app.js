@@ -3513,8 +3513,9 @@ async function budgetRun(btn) {
   if (!budget) { out.innerHTML = '<p class="vcErr">Enter the customer\'s monthly budget.</p>'; return; }
   if (!qNum(base.irr)) { out.innerHTML = '<p class="vcErr">Enter the IRR first (product, IRR and charges are taken from the calculator).</p>'; return; }
   const cur = Number(base.period) || 0;
-  const periods = [12, 24, 36, 48, 60];
-  if (cur && periods.indexOf(cur) < 0) periods.push(cur);
+  const express = stRuleFor(base.productType) === "express";        /* Express Cash: at most 12 months */
+  const periods = express ? [12] : [12, 24, 36, 48, 60];
+  if (cur && periods.indexOf(cur) < 0 && (!express || cur <= EXPRESS_MAX_MONTHS)) periods.push(cur);
   periods.sort(function (a, b) { return a - b; });
   btn.disabled = true;
   out.innerHTML = '<p class="vcHint">Calculating…</p>';
@@ -3593,6 +3594,7 @@ async function budgetMaxFacility(calc, base, period, budget) {
      Other         capital outstanding + 80% of the future interest
    Rentals and bullet payments up to month N are taken as paid.
 ========================================================= */
+const EXPRESS_MAX_MONTHS = 12;   /* Express Cash facilities are limited to 12 months */
 const ST_RULES = {
   auto:    { name: "Auto Loan",    text: "Capital outstanding + 10% of the capital outstanding" },
   express: { name: "Express Cash", text: "Full balance as at the settlement date" },
@@ -3686,6 +3688,7 @@ async function settleRun() {
   const d = collectInputData(), period = Number(d.period) || 0, n = Math.round(Number(value("stMonth")) || 0);
   const rule = value("stRule") || stRuleFor(d.productType);
   if (!qNum(d.facilityAmount) || !qNum(d.irr) || !period) { out.innerHTML = '<p class="vcErr">Complete the calculation on the 4W tab first (facility amount, IRR and period).</p>'; return; }
+  if (rule === "express" && period > EXPRESS_MAX_MONTHS) { out.innerHTML = '<p class="vcErr">Express Cash is limited to ' + EXPRESS_MAX_MONTHS + ' months. Change the period on the 4W tab (now ' + period + ' months).</p>'; return; }
   if (!n || n < 1 || n >= period) { out.innerHTML = '<p class="vcErr">Enter a month from 1 to ' + (period - 1) + '.</p>'; return; }
   btn.disabled = true;
   out.innerHTML = '<p class="vcHint">Calculating…</p>';
@@ -3702,7 +3705,6 @@ async function settleRun() {
     const chargeLabel = rule === "auto" ? "Settlement charge (10% of capital outstanding)"
                       : "Settlement charge (80% of future interest " + money(f.futureInt) + ")";
     const h = '<table class="stTable">' +
-      row("Rentals paid (months 1–" + n + ", incl. bullets)", money(f.paid)) +
       (rule === "express"
         ? row("Full balance as at month " + n, money(f.total), "big")
         : row("Capital outstanding after month " + n, money(f.cap)) + row(chargeLabel, money(f.charge)) + row("Amount to settle", money(f.total), "big")) +
