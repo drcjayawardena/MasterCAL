@@ -3359,24 +3359,43 @@ function vcShowChassis() {
    current inputs are calculated again so the screen is unchanged.
 ========================================================= */
 var cmpLast = null;   /* { key, rows: [[period, rental, totalPaid]] } */
-var cmpHidden = false; /* HIDE pressed: the table is off the screen and not added to the PDF */
+var cmpHidden = true;  /* hidden (HIDE pressed, or not opened yet): the table is off the screen and not added to the PDF */
 
-/* Compare periods sits at the bottom of the Charges Calculation card */
+/* Bottom of the Charges Calculation card: choose COMPARE TABLE or MAX FACILITY (Standalone app) and SHOW / HIDE it.
+   Only one of them is on the screen at a time. */
 function setupCompare() {
   const card = document.getElementById("chargesSection");
-  if (!card || document.getElementById("cmpBtn")) return;
+  if (!card || document.getElementById("cmpMode")) return;
   const box = document.createElement("div");
   box.className = "cmpBox";
-  box.innerHTML = '<div class="cmpBar"><button type="button" id="cmpBtn" class="cmpBtn">Compare periods (12 · 24 · 36 · 48 · 60)</button>' +
-    '<button type="button" id="cmpHide" class="cmpHide" hidden>HIDE</button></div><div id="cmpOut"></div>';
+  box.innerHTML = '<div class="cmpBar"><select id="cmpMode" class="cmpBtn cmpMode"><option value="cmp">COMPARE TABLE</option>' +
+    (MC_STANDALONE ? '<option value="bg">MAX FACILITY</option>' : '') + '</select>' +
+    '<button type="button" id="cmpHide" class="cmpHide">SHOW</button></div><div id="cmpOut" hidden></div>';
   card.appendChild(box);
-  /* the bar is not on the page yet: find the buttons inside the box */
-  box.querySelector(".cmpBtn").addEventListener("click", function () { cmpSetHidden(false); comparePeriods(this); });
+  /* the bar is not on the page yet: find the controls inside the box */
+  box.querySelector(".cmpMode").addEventListener("change", function () { cmpShow(this.value); });
   box.querySelector(".cmpHide").addEventListener("click", function () {
-    cmpSetHidden(!cmpHidden);
-    /* shown again after the inputs changed: calculate the table again */
-    if (!cmpHidden && cmpLast && cmpKey(collectInputData()) !== cmpLast.key) comparePeriods(document.getElementById("cmpBtn"));
+    const mode = value("cmpMode") || "cmp";
+    if (cmpOpenMode() === mode) cmpShow("");   /* HIDE */
+    else cmpShow(mode);                          /* SHOW */
   });
+}
+
+/* what is on the screen now: "cmp", "bg" or "" */
+function cmpOpenMode() {
+  const bg = document.getElementById("bgBox");
+  if (!cmpHidden) return "cmp";
+  return bg && !bg.hidden ? "bg" : "";
+}
+
+/* show one of them (the other is hidden), or "" = hide both */
+function cmpShow(mode) {
+  const bg = document.getElementById("bgBox"), hb = document.getElementById("cmpHide");
+  cmpSetHidden(mode !== "cmp");
+  if (bg) bg.hidden = mode !== "bg";
+  if (hb) hb.textContent = mode ? "HIDE" : "SHOW";
+  if (mode === "cmp" && (!cmpLast || cmpKey(collectInputData()) !== cmpLast.key)) comparePeriods(hb);
+  if (mode === "bg") { const a = document.getElementById("bgAmount"); if (a && !isPhone()) a.focus(); }
 }
 
 /* HIDE / SHOW the comparison table */
@@ -3384,7 +3403,7 @@ function cmpSetHidden(h) {
   cmpHidden = !!h;
   const out = document.getElementById("cmpOut"), hb = document.getElementById("cmpHide");
   if (out) out.hidden = cmpHidden;
-  if (hb) { hb.textContent = cmpHidden ? "SHOW" : "HIDE"; hb.title = cmpHidden ? "Show the table (it is added to the PDF again)" : "Hide the table (it is not added to the PDF)"; }
+  if (hb) hb.title = cmpHidden ? "Show (the compare table is added to the PDF)" : "Hide (the compare table is not added to the PDF)";
 }
 
 /* A comparison on screen follows the inputs: after a bullet payment (or anything else) changes the
@@ -3394,7 +3413,7 @@ function cmpFollow() {
   if (!cmpLast || cmpRunning || cmpHidden) return;
   clearTimeout(cmpTimer);
   cmpTimer = setTimeout(function () {
-    const btn = document.getElementById("cmpBtn");
+    const btn = document.getElementById("cmpHide");
     if (!cmpLast || cmpRunning || !btn || calcInFlight) { if (cmpLast && !cmpRunning) cmpFollow(); return; }
     if (cmpKey(collectInputData()) !== cmpLast.key) comparePeriods(btn);
   }, 900);
@@ -3440,7 +3459,6 @@ async function comparePeriods(btn) {
     cmpRunning = false;
   }
   cmpLast = { key: cmpKey(base), rows: rows };
-  const hb = document.getElementById("cmpHide"); if (hb) hb.hidden = false;
   const bl = quoteBullets(), hasBullet = bl.length;
   /* bullets that start after a period ends are not paid in that period: say so on its row
      (a slab that only partly fits says "partly") */
@@ -3497,8 +3515,9 @@ function setupBudget() {
   const box = document.createElement("div");
   box.className = "cmpBox bgBox";
   box.id = "bgBox";
+  box.hidden = true;   /* shown with MAX FACILITY + SHOW */
   box.innerHTML = '<div class="bgBar"><input id="bgAmount" type="text" inputmode="decimal" placeholder="Customer\'s monthly budget (Rs)">' +
-    '<button type="button" id="bgBtn" class="cmpBtn">💰 Max facility</button></div><div id="bgOut"></div>';
+    '<button type="button" id="bgBtn" class="cmpBtn">💰 Calculate</button></div><div id="bgOut"></div>';
   card.appendChild(box);
   const amt = mcMoney(document.getElementById("bgAmount"));
   const go = function () { budgetRun(document.getElementById("bgBtn")); };
@@ -3647,25 +3666,98 @@ function settleOpen() {
 }
 function stKey() { return cmpKey(collectInputData()) + "|" + value("period"); }
 
-/* the rental schedule rows -> { month: {rental, interest, capital, balance} } (columns found by their headings) */
-function stParseSchedule(rows, facility) {
-  const head = (rows[0] || []).map(function (h) { return String(h == null ? "" : h).toLowerCase(); });
-  const col = function (re) { for (let i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
-  const cMonth = col(/^\s*(no|#|month|mon|period|inst)/), cBal = col(/bal|outstanding/), cInt = col(/interest|int\b/),
-        cCap = col(/capital|principal|cap\b/), cRent = col(/rental|instal|payment|amount/);
-  if (cBal < 0 && cCap < 0) throw new Error("The rental schedule has no Balance / Capital column (headings: " + (rows[0] || []).join(", ") + ").");
-  if (cInt < 0 && cRent < 0) throw new Error("The rental schedule has no Interest / Rental column (headings: " + (rows[0] || []).join(", ") + ").");
-  const byMonth = {};
-  for (let i = 1; i < rows.length; i++) {
+/* the rental schedule rows -> { month: {rental, interest, capital, balance} }.
+   The columns are found from the numbers themselves (headings can differ):
+     Capital  = the column that adds up to the facility amount
+     Balance  = the column that falls to 0 by the last month
+     Interest = the column that, with Capital, makes up another column (the Rental)
+   The headings are used only when the numbers do not decide. */
+function stNumCell(v) {
+  if (typeof v === "number") return isFinite(v) ? v : null;
+  const t = String(v == null ? "" : v).trim().replace(/^rs\.?\s*/i, "").replace(/,/g, "");
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+function stParseSchedule(rows, facility, period) {
+  rows = Array.isArray(rows) ? rows : [];
+  const F = qNum(facility);
+  /* heading row: the first row with two or more text cells */
+  let h = -1;
+  for (let i = 0; i < Math.min(rows.length, 5); i++) {
     const r = rows[i] || [];
-    const m = cMonth >= 0 ? Math.round(qNum(r[cMonth])) : i;
-    if (!m || byMonth[m]) continue;
-    const rent = cRent >= 0 ? qNum(r[cRent]) : 0, int = cInt >= 0 ? qNum(r[cInt]) : 0, cap = cCap >= 0 ? qNum(r[cCap]) : 0;
-    byMonth[m] = { rental: cRent >= 0 ? rent : cap + int, interest: cInt >= 0 ? int : rent - cap, capital: cCap >= 0 ? cap : rent - int,
-                   balance: cBal >= 0 ? qNum(r[cBal]) : null };
+    if (r.filter(function (v) { return String(v == null ? "" : v).trim() !== "" && stNumCell(v) === null; }).length >= 2) { h = i; break; }
   }
-  /* no Balance column: facility − capital paid so far */
-  if (cBal < 0) { let b = qNum(facility); Object.keys(byMonth).map(Number).sort(function (a, b2) { return a - b2; }).forEach(function (m) { b -= byMonth[m].capital; byMonth[m].balance = b; }); }
+  const head = h >= 0 ? rows[h].map(function (x) { return String(x == null ? "" : x).toLowerCase(); }) : [];
+  let data = rows.slice(h + 1).filter(function (r) { return (r || []).filter(function (v) { return stNumCell(v) !== null && stNumCell(v) !== 0; }).length >= 2; });
+  const nc = data.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+  const colv = function (c) { return data.map(function (r) { const v = stNumCell(r[c]); return v === null ? 0 : v; }); };
+  /* month column: 1, 2, 3 ... (an opening row "0" is dropped) */
+  let cMonth = -1;
+  for (let c = 0; c < nc && cMonth < 0; c++) {
+    let v = colv(c); const off = v[0] === 0 ? 1 : 0;
+    if (v.length > off + 2 && v[off] === 1 && v[off + 1] === 2 && v[off + 2] === 3) { cMonth = c; if (off) data = data.slice(1); }
+  }
+  const N = Math.min(period || data.length, data.length);
+  const cols = []; for (let c = 0; c < nc; c++) if (c !== cMonth) cols.push(c);
+  const series = {}; cols.forEach(function (c) { series[c] = colv(c).slice(0, N); });
+  const sum = function (a) { return a.reduce(function (x, y) { return x + y; }, 0); };
+  const near = function (a, b, tol) { return Math.abs(a - b) <= tol; };
+  const hd = function (re) { for (let i = 0; i < head.length; i++) if (i !== cMonth && re.test(head[i])) return i; return -1; };
+
+  /* Balance: never goes up and falls to 0 by the last month (BIC / insurance can make it start above the facility) */
+  let cBal = -1;
+  cols.forEach(function (c) {
+    const v = series[c]; if (cBal >= 0 || v.length < 3) return;
+    const down = v.every(function (x, i) { return i === 0 || x <= v[i - 1] + 1; });
+    if (down && v[0] > 0 && v[0] > v[v.length - 1] && Math.abs(v[v.length - 1]) <= Math.max(10, v[0] * 0.01) && (!F || v[0] <= F * 1.6)) cBal = c;
+  });
+  /* Capital: the fall of the Balance each month, or else the column that adds up to about the facility */
+  let cCap = -1;
+  if (cBal >= 0) {
+    const b = series[cBal];
+    cols.forEach(function (c) {
+      if (cCap >= 0 || c === cBal) return;
+      const ok = series[c].filter(function (x, k) { return k > 0 && near(b[k - 1] - b[k], x, 1.5); }).length;
+      if (ok >= (N - 1) * 0.8) cCap = c;
+    });
+  }
+  cols.forEach(function (c) {
+    if (cCap >= 0 || c === cBal || !F) return;
+    const t = sum(series[c]);
+    if (t >= F * 0.98 && t <= F * 1.6 && series[c].every(function (v) { return v >= 0; })) cCap = c;
+  });
+  /* Interest + Capital = Rental */
+  let cInt = -1, cRent = -1;
+  if (cCap >= 0) {
+    cols.forEach(function (i) {
+      if (cInt >= 0 || i === cCap || i === cBal) return;
+      cols.forEach(function (r) {
+        if (cInt >= 0 || r === i || r === cCap || r === cBal) return;
+        const ok = series[r].filter(function (x, k) { return near(series[i][k] + series[cCap][k], x, 1.5); }).length;
+        if (ok >= N * 0.8 && sum(series[i]) > 0) { cInt = i; cRent = r; }
+      });
+    });
+  }
+  /* the headings, where the numbers did not decide */
+  if (cBal < 0) cBal = hd(/bal|outstanding/);
+  if (cCap < 0) cCap = hd(/capital|principal/);
+  if (cInt < 0) cInt = hd(/interest/);
+  if (cRent < 0) cRent = hd(/rental|instal/);
+
+  const diag = "Headings: " + (h >= 0 ? rows[h].join(" | ") : "(none)") + " — first row: " + (data[0] || []).join(" | ") + " — rows: " + data.length;
+  if ((cBal < 0 && cCap < 0) || (cInt < 0 && (cRent < 0 || cCap < 0))) throw new Error("Could not read the rental schedule. " + diag);
+
+  const byMonth = {};
+  let bal = F;
+  for (let k = 0; k < N; k++) {
+    const r = data[k], m = k + 1, g = function (c) { if (c < 0) return null; const v = stNumCell(r[c]); return v === null ? 0 : v; };
+    let cap = g(cCap), int = g(cInt), rent = g(cRent), b = g(cBal);
+    if (cap === null) cap = (b !== null ? bal - b : 0);
+    if (int === null) int = (rent !== null ? rent - cap : 0);
+    if (rent === null) rent = cap + int;
+    bal = b !== null ? b : bal - cap;
+    byMonth[m] = { rental: rent, interest: int, capital: cap, balance: bal };
+  }
+  byMonth.diag = diag;
   return byMonth;
 }
 
@@ -3697,9 +3789,10 @@ async function settleRun() {
     if (!stLast || stLast.key !== key) {
       const r = await mcBatchCalc(function (calc) { return calc(Object.assign({}, d, { withSchedule: true })); });
       if (!r || !r.rentalSchedule) throw new Error("No rental schedule came back.");
-      stLast = { key: key, sched: stParseSchedule(r.rentalSchedule, d.facilityAmount) };
+      stLast = { key: key, sched: stParseSchedule(r.rentalSchedule, d.facilityAmount, period) };
     }
     const f = stFigures(stLast.sched, period, n, rule);
+    if (!(f.cap > 0)) { const bad = stLast.sched.diag; stLast = null; throw new Error("The capital outstanding after month " + n + " came out as 0. " + bad); }
     const money = function (v) { return "Rs " + qMoney(Math.round(v * 100) / 100); };
     const row = function (k, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + escapeHtml(k) + '</td><td>' + v + '</td></tr>'; };
     const chargeLabel = rule === "auto" ? "Settlement charge (10% of capital outstanding)"

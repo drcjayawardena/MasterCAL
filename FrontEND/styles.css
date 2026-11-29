@@ -732,6 +732,9 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .cmpHide{ flex:0 0 40%; height:36px; border:1px solid #138a7e; border-radius:0 8px 8px 0; background:#138a7e; color:#fff;
   font-weight:700; font-size:13px; letter-spacing:.04em; cursor:pointer; }
 .cmpHide[hidden], #cmpOut[hidden]{ display:none !important; }
+.cmpMode{ padding:0 10px; text-align:center; text-align-last:center; cursor:pointer; appearance:auto; }
+.bgBox{ margin-top:8px; }
+.bgBox[hidden]{ display:none !important; }
 .cmpTable{ width:100%; margin-top:8px; border-collapse:collapse; font-size:13px; table-layout:auto; }
 .cmpTable th{ background:var(--brand); color:#fff; padding:5px 6px; font-size:12px; text-align:right; }
 .cmpTable th:first-child, .cmpTable td:first-child{ text-align:left; }
