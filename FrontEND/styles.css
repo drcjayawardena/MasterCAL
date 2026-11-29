@@ -735,6 +735,9 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .cmpMode{ padding:0 10px; text-align:center; text-align-last:center; cursor:pointer; appearance:auto; }
 .bgBox{ margin-top:8px; }
 .bgBox[hidden]{ display:none !important; }
+.pcBox{ margin-top:8px; }
+.pcBox[hidden]{ display:none !important; }
+.pcTable tbody tr:hover td{ background:#f1f8f3; }
 .cmpTable{ width:100%; margin-top:8px; border-collapse:collapse; font-size:13px; table-layout:auto; }
 .cmpTable th{ background:var(--brand); color:#fff; padding:5px 6px; font-size:12px; text-align:right; }
 .cmpTable th:first-child, .cmpTable td:first-child{ text-align:left; }

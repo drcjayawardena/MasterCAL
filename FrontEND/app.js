@@ -225,6 +225,7 @@ function init() {
   setupTabs();
   ["facilityAmount", "insurance"].forEach(function (id) { mcMoney(document.getElementById(id)); });
   setupCompare();
+  setupProductCompare();
   setupBudget();
   setupSettlement();
   setupWhatsAppQuotes();
@@ -804,6 +805,7 @@ function showOutputs(result) {
   cmpFollow();
   ecFollow(result);
   stFollow();
+  pcFollow();
 }
 
 
@@ -3370,7 +3372,7 @@ function setupCompare() {
   const box = document.createElement("div");
   box.className = "cmpBox";
   box.innerHTML = '<div class="cmpBar"><select id="cmpMode" class="cmpBtn cmpMode"><option value="cmp">COMPARE TABLE</option>' +
-    (MC_STANDALONE ? '<option value="bg">MAX FACILITY</option><option value="st">EARLY SETTLEMENT</option>' : '') + '</select>' +
+    (MC_STANDALONE ? '<option value="pc">PRODUCT COMPARE</option><option value="bg">MAX FACILITY</option><option value="st">EARLY SETTLEMENT</option>' : '') + '</select>' +
     '<button type="button" id="cmpHide" class="cmpHide">SHOW</button></div><div id="cmpOut" hidden></div>';
   card.appendChild(box);
   /* the bar is not on the page yet: find the controls inside the box */
@@ -3382,21 +3384,20 @@ function setupCompare() {
   });
 }
 
-/* what is on the screen now: "cmp", "bg", "st" or "" */
+/* what is on the screen now: "cmp", "pc", "bg", "st" or "" */
 function cmpOpenMode() {
-  const bg = document.getElementById("bgBox"), st = document.getElementById("stBox");
   if (!cmpHidden) return "cmp";
-  if (bg && !bg.hidden) return "bg";
-  return st && !st.hidden ? "st" : "";
+  const open = ["pc", "bg", "st"].filter(function (m) { const b = document.getElementById(m + "Box"); return b && !b.hidden; });
+  return open[0] || "";
 }
 
 /* show one of them (the other is hidden), or "" = hide both */
 function cmpShow(mode) {
-  const bg = document.getElementById("bgBox"), st = document.getElementById("stBox"), hb = document.getElementById("cmpHide");
+  const hb = document.getElementById("cmpHide");
   cmpSetHidden(mode !== "cmp");
-  if (bg) bg.hidden = mode !== "bg";
-  if (st) st.hidden = mode !== "st";
+  ["pc", "bg", "st"].forEach(function (m) { const b = document.getElementById(m + "Box"); if (b) b.hidden = mode !== m; });
   if (mode === "st") settleOpen();
+  if (mode === "pc") pcFollow(true);
   if (hb) hb.textContent = mode ? "HIDE" : "SHOW";
   if (mode === "cmp" && (!cmpLast || cmpKey(collectInputData()) !== cmpLast.key)) comparePeriods(hb);
   if (mode === "bg") { const a = document.getElementById("bgAmount"); if (a && !isPhone()) a.focus(); }
@@ -3504,6 +3505,89 @@ async function mcBatchCalc(fn) {
     cmpRunning = false;
     saveInputs();
   }
+}
+
+
+/* =========================================================
+   PRODUCT COMPARE (4W, Standalone app): the same facility amount, IRR, period, charges and bullet payments
+   calculated for every PRODUCT TYPE of the list (Express Cash for 12 months, its limit).
+   Tap a row to choose that product. Follows the inputs while it is on the screen.
+========================================================= */
+var pcLastKey = "", pcTimer = 0, pcBusy = false;
+function pcKey() { const d = collectInputData(); return [d.facilityAmount, d.bic, d.insurance, d.stampDuty, d.irr, d.period, d.scheduleType, JSON.stringify(quoteBullets()), d.productType].join("|"); }
+
+function setupProductCompare() {
+  const card = document.getElementById("chargesSection");
+  if (!MC_STANDALONE || !card || document.getElementById("pcBox")) return;
+  const box = document.createElement("div");
+  box.className = "cmpBox pcBox";
+  box.id = "pcBox";
+  box.hidden = true;   /* shown with PRODUCT COMPARE + SHOW */
+  box.innerHTML = '<div id="pcOut"></div>';
+  card.appendChild(box);
+}
+
+/* after every calculation (and when shown): calculate again if the inputs changed */
+function pcFollow(now) {
+  const box = document.getElementById("pcBox");
+  if (!box || box.hidden) return;
+  if (!now && pcKey() === pcLastKey) return;
+  clearTimeout(pcTimer);
+  pcTimer = setTimeout(function () {
+    if (pcBusy || calcInFlight || cmpRunning || ecRunning) { pcFollow(true); return; }
+    productCompare();
+  }, now ? 0 : 500);
+}
+
+async function productCompare() {
+  const out = document.getElementById("pcOut");
+  const base = collectInputData();
+  const products = Array.prototype.map.call(document.querySelectorAll("#productType option"), function (o) { return o.value; })
+    .filter(function (v) { return String(v).trim() !== ""; });
+  if (!qNum(base.facilityAmount) || !qNum(base.irr) || !(Number(base.period) > 0)) {
+    out.innerHTML = '<p class="vcErr">Enter the facility amount, IRR and period first.</p>'; pcLastKey = ""; return;
+  }
+  if (!products.length) { out.innerHTML = '<p class="vcErr">No product types in the list.</p>'; return; }
+  const key = pcKey();
+  pcBusy = true;
+  out.innerHTML = '<p class="vcHint">Calculating…</p>';
+  let rows;
+  try {
+    rows = await mcBatchCalc(async function (calc) {
+      const res = [];
+      for (let i = 0; i < products.length; i++) {
+        const express = stRuleFor(products[i]) === "express";
+        const period = express ? String(EXPRESS_MAX_MONTHS) : base.period;
+        try {
+          const r = await calc(Object.assign({}, base, { productType: products[i], period: period, withSchedule: false }));
+          const o = (r && r.outputs) || {};
+          res.push({ p: products[i], period: period, rental: o.monthlyRental || "-", total: o.totalPaid || "-", interest: o.totalInterest || "-" });
+        } catch (e) { res.push({ p: products[i], period: period, rental: "-", total: "-", interest: "-" }); }
+      }
+      return res;
+    });
+  } catch (e) {
+    out.innerHTML = '<p class="vcErr">Could not calculate: ' + escapeHtml(e && e.message ? e.message : e) + '</p>';
+    return;
+  } finally { pcBusy = false; }
+  pcLastKey = key;
+  const cur = String(base.productType), bl = quoteBullets().length;
+  out.innerHTML = '<table class="cmpTable pcTable"><thead><tr><th>Product</th><th>Months</th><th>Monthly Rental</th><th>Total Paid</th></tr></thead><tbody>' +
+    rows.map(function (r) {
+      return '<tr data-p="' + escapeHtml(r.p) + '"' + (r.p === cur ? ' class="cur"' : '') + '><td>' + escapeHtml(r.p) + '</td><td>' + escapeHtml(r.period) +
+        '</td><td>' + escapeHtml(r.rental) + '</td><td>' + escapeHtml(r.total) + '</td></tr>';
+    }).join("") + '</tbody></table>' +
+    '<p class="vcHint">Rs ' + qMoney(base.facilityAmount) + ' · IRR ' + escapeHtml(base.irr) + '% · same charges' + (bl ? ' · bullet payments (' + bl + ')' : '') +
+    '. Express Cash: ' + EXPRESS_MAX_MONTHS + ' months. Tap a row to choose that product.</p>';
+  out.querySelectorAll("tr[data-p]").forEach(function (tr) {
+    tr.style.cursor = "pointer";
+    tr.addEventListener("click", function () {
+      const sel = document.getElementById("productType");
+      if (!sel || sel.value === tr.dataset.p) return;
+      sel.value = tr.dataset.p;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  });
 }
 
 
