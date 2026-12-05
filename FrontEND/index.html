@@ -270,6 +270,12 @@
 
   <!-- ============ VEHICLE CHECKING (ikman.lk / riyasewana.com ad prices, filled by app.js) ============ -->
   <div id="vcheckPanel" class="vcPanel" hidden>
+    <div class="vcCr">
+      <button type="button" id="vcCrBtn" class="vcCrBtn">📷 Scan CR book</button>
+      <span class="vcCrTip">Photo of the CR book page: Make, Model, Grade and YOM are filled in and the prices are checked.</span>
+      <input id="vcCrFile" type="file" accept="image/*,application/pdf" hidden>
+      <div id="vcCrMsg" class="vcCrMsg" hidden></div>
+    </div>
     <form id="vcForm" class="vcForm" autocomplete="off">
       <label><span>Vehicle Type</span><select id="vcType" required></select></label>
       <label><span>Make</span><select id="vcMake" required></select>

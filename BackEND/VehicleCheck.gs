@@ -375,3 +375,34 @@ function vcText_(html) {
     .replace(/&#x([0-9a-f]+);/gi, function (_, n) { return String.fromCharCode(parseInt(n, 16)); })
     .replace(/\s+/g, " ").trim();
 }
+
+/* ==================================================================
+   CR BOOK SCAN (Valuations tab "Scan CR book")
+   The app sends a photo (or PDF) of the vehicle registration certificate; Google Drive's free OCR
+   turns it into text: the photo is uploaded as a Google Doc (Drive converts it with OCR), the text is
+   read, and the Doc is deleted at once. Nothing is kept. The app finds Make (12), Model (13),
+   YOM (19) and the chassis / engine numbers in the text.
+   Needs the Drive advanced service (appsscript.json "dependencies").
+   ================================================================== */
+function crScan_(b64, mime) {
+  b64 = String(b64 || "");
+  if (!b64) throw new Error("No photo was received.");
+  if (b64.length > 9 * 1024 * 1024) throw new Error("The photo is too large. Please take it again.");
+  mime = /^(image\/(jpeg|png|gif|bmp|webp)|application\/pdf)$/.test(String(mime)) ? String(mime) : "image/jpeg";
+  const blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, "cr-scan");
+  let id = "";
+  try {
+    const f = Drive.Files.create({ name: "MasterCAL CR scan (temporary)", mimeType: "application/vnd.google-apps.document" },
+                                 blob, { ocrLanguage: "en", fields: "id" });
+    id = f.id;
+    const r = UrlFetchApp.fetch("https://www.googleapis.com/drive/v3/files/" + id + "/export?mimeType=text%2Fplain",
+                                { headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error("Google OCR could not read the photo (" + r.getResponseCode() + ").");
+    return { text: r.getContentText("UTF-8") };
+  } finally {
+    if (id) {
+      try { Drive.Files.remove(id); }
+      catch (e) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e2) {} }
+    }
+  }
+}

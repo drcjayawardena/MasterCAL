@@ -70,7 +70,7 @@ const VEHICLE_WRITE_ACTIONS = { init:1, saveProductType:1, saveScheduleType:1, a
 
 async function api(action, args) {
 
-  const isCalc = (action !== "init" && action !== "checkVehicle" && action !== "vcIkman" && action !== "vcGradeYears" && action !== "resetRequest" && action !== "sendQuote");   /* show the calculating spinner for calc actions */
+  const isCalc = (action !== "init" && action !== "checkVehicle" && action !== "vcIkman" && action !== "vcGradeYears" && action !== "crScan" && action !== "resetRequest" && action !== "sendQuote");   /* show the calculating spinner for calc actions */
   const apiStartedAt = isCalc ? performance.now() : 0;
   if (VEHICLE_WRITE_ACTIONS[action]) {
     calcLastKey = "";                        /* server state changes -> next calcInputs must really run */
@@ -2866,6 +2866,7 @@ function setupVehicleCheck() {
   gradeSel.addEventListener("change", function () { fillYears(); refineYears(); });
   /* common chassis code under the form: any change of make / model / grade / year */
   document.getElementById("vcForm").addEventListener("change", function () { setTimeout(vcShowChassis, 0); });
+  setupCrScan();
   document.getElementById("vcForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
     runVehicleCheck();
@@ -3353,6 +3354,283 @@ function vcShowChassis() {
     }).join("") +
     '<span class="vcChNote">Compare with the CR book (e.g. ' + escapeHtml(rows[0][0].split(" ")[0]) + '-1234567). Other codes exist for some engines / 4WD.</span>';
   box.hidden = false;
+}
+
+
+/* =========================================================
+   CR BOOK SCAN (Valuations tab)
+   The officer takes a photo of the CR book (vehicle registration certificate). The server reads it with
+   Google Drive's free OCR (crScan) and the text is searched here:
+     Make  = field 12
+     Model = field 13; when it is missing (or only a code), the model of the chassis code (VC_CHASSIS)
+     Grade = not in the CR: only when the chassis / engine code tells it (e.g. a Hybrid-only code), else blank
+     YOM   = field 19
+   The form is then filled in and Check is run (ikman.lk + riyasewana.com). The photo and the text are not kept.
+========================================================= */
+const VC_CR_LOCAL = /[඀-෿஀-௿]+/g;   /* Sinhala / Tamil letters (the CR labels are trilingual) */
+const VC_CR_MAKE_ALIASES = { "MERCEDES": "Mercedes-Benz", "BENZ": "Mercedes-Benz", "LANDROVER": "Land Rover", "LAND ROVER": "Land Rover",
+  "SSANG YONG": "SsangYong", "ASHOK": "Ashok Leyland", "MARUTI": "Suzuki", "VOLKS WAGEN": "Volkswagen", "VW": "Volkswagen",
+  "MITSUBISHI FUSO": "Mitsubishi", "BAJAJ AUTO": "Bajaj", "TVS MOTOR": "TVS", "HERO HONDA": "Hero" };
+
+function vcCrLines(text) {
+  return String(text || "").replace(/\r/g, "").split("\n")
+    .map(function (s) { return s.replace(/[​-‍﻿]/g, "").replace(/\s+/g, " ").trim(); })
+    .filter(Boolean);
+}
+function vcCrClean(v) {
+  return String(v || "").replace(VC_CR_LOCAL, " ").replace(/\s+/g, " ").replace(/^[\s:;.,\-–|/]+|[\s:;,\-–|/]+$/g, "").trim();
+}
+
+/* the value of CR field n: "12. Make : TOYOTA", "(12) Make TOYOTA", or the label on one line and the value on the next */
+function vcCrField(lines, n, labelRe) {
+  const numRe = new RegExp("^\\(?0?" + n + "(?:\\s*[.)]\\s*|\\s+)(?![\\d,])");
+  const pass = function (byNumber) {
+    for (let i = 0; i < lines.length; i++) {
+      const L = lines[i];
+      let rest;
+      if (byNumber) { if (!numRe.test(L)) continue; rest = L.replace(numRe, ""); }
+      else { if (!labelRe.test(L)) continue; rest = L.slice(L.search(labelRe)); }
+      rest = vcCrClean(rest.replace(labelRe, " "));
+      if (!byNumber && !rest && !labelRe.test(L)) continue;
+      if (rest && !/^\(?\d{1,2}\s*[.)]\s*\D/.test(rest)) return rest;
+      for (let j = i + 1; j < Math.min(lines.length, i + 3); j++) {     /* value on the next line */
+        const v = vcCrClean(lines[j]);
+        if (v && !/^\(?\d{1,2}\s*[.)]\s*\D/.test(v) && !labelRe.test(v)) return v;
+      }
+    }
+    return "";
+  };
+  return pass(true) || pass(false);
+}
+
+/* "NZE141" / "MH55S" etc. -> [{ make, model, from, to, note }] from the common chassis codes table */
+var vcCrIndex = null;
+function vcCrCodes(code) {
+  if (!vcCrIndex) {
+    vcCrIndex = {};
+    Object.keys(VC_CHASSIS).forEach(function (make) {
+      Object.keys(VC_CHASSIS[make]).forEach(function (model) {
+        VC_CHASSIS[make][model].forEach(function (r) {
+          r[0].split("/").forEach(function (c) {
+            c = c.trim().toUpperCase();
+            if (!c || /SERIES/.test(c)) return;
+            (vcCrIndex[c] = vcCrIndex[c] || []).push({ make: make, model: model, from: r[1], to: r[2], note: r[3] || "" });
+          });
+        });
+      });
+    });
+  }
+  return vcCrIndex[String(code || "").toUpperCase()] || [];
+}
+
+/* the known make named in a text ("TOYOTA" -> "Toyota"), or "" */
+function vcCrMake(s) {
+  const up = " " + String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ") + " ";
+  const aliases = Object.keys(VC_CR_MAKE_ALIASES).sort(function (a, b) { return b.length - a.length; });
+  for (let i = 0; i < aliases.length; i++) if (up.indexOf(" " + aliases[i] + " ") >= 0) return VC_CR_MAKE_ALIASES[aliases[i]];
+  const makes = Object.keys(VC_MODELS).sort(function (a, b) { return b.length - a.length; });
+  for (let i = 0; i < makes.length; i++) {
+    const m = makes[i].toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+    if (up.indexOf(" " + m + " ") >= 0) return makes[i];
+  }
+  return "";
+}
+/* the known model of the make named in a text ("TOYOTA AXIO" -> "Axio"), or "" */
+function vcCrModel(make, s) {
+  const up = " " + String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ") + " ";
+  const list = (VC_MODELS[make] || []).slice().sort(function (a, b) { return b.length - a.length; });
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i].toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+    if (m.length > 1 && up.indexOf(" " + m + " ") >= 0) return list[i];
+  }
+  return "";
+}
+function vcCrTitle(s) { return String(s || "").toLowerCase().replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }); }
+
+/* chassis / engine numbers: "NZE141-6012345", "MH55S 123456", "1NZ-X123456" -> [{ full, code }] */
+function vcCrNumbers(s, loose) {
+  const out = [], re = /\b([A-Z0-9]{2,8})\s?[-–]\s?([A-Z]?\d{4,8})\b/g;
+  let m;
+  s = String(s || "").toUpperCase();
+  while ((m = re.exec(s))) if (/[A-Z]/.test(m[1]) && (loose || /\d/.test(m[1]))) out.push({ full: m[1] + "-" + m[2], code: m[1] });
+  return out;
+}
+
+/* OCR text of a CR book -> { make, model, grade, yom, chassis, engine, how: {...} } */
+function vcCrParse(text) {
+  const lines = vcCrLines(text), all = lines.join("\n");
+  const how = {};
+  const f12 = vcCrField(lines, 12, /\bmake\b/i);
+  const f13 = vcCrField(lines, 13, /\bmodel\b/i);
+  const f19 = vcCrField(lines, 19, /year\s*of\s*manufactur\w*|\bmanufactur\w*|\by\.?\s?o\.?\s?m\b/i);
+
+  /* chassis / engine number: from their labels, else any "CODE-123456" in the text */
+  const lab = function (re) {
+    for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) {
+      const n = vcCrNumbers(lines[i].slice(lines[i].search(re)).replace(re, " "), true).concat(vcCrNumbers(lines[i + 1] || ""));
+      if (n.length) return n[0];
+    }
+    return null;
+  };
+  let chassis = lab(/chass?is|chasis|frame/i), engine = lab(/engine|motor/i);
+  const nums = vcCrNumbers(all);
+  if (!chassis) chassis = nums.filter(function (x) { return vcCrCodes(x.code).length && (!engine || x.full !== engine.full); })[0] || null;
+  if (!engine) engine = nums.filter(function (x) { return (!chassis || x.full !== chassis.full); })[0] || null;
+
+  /* YOM: field 19 */
+  const ym = /\b(19[5-9]\d|20[0-4]\d)\b/.exec(f19);
+  const yom = ym ? ym[1] : "";
+
+  /* Make: field 12 (a known make), else the make of the chassis code, else any known make in the text */
+  let codeHits = chassis ? vcCrCodes(chassis.code) : [];
+  let make = vcCrMake(f12);
+  if (make) how.make = "CR field 12";
+  else if (codeHits.length) { make = codeHits[0].make; how.make = "chassis code " + chassis.code; }
+  else if (f12 && /[A-Za-z]{2,}/.test(f12)) { make = vcCrTitle(f12.split(" ")[0]); how.make = "CR field 12"; }
+  else if ((make = vcCrMake(all))) how.make = "CR text";
+  if (make) codeHits = codeHits.filter(function (h) { return h.make === make; });
+  if (yom && codeHits.length > 1) {
+    const y = Number(yom), inYear = codeHits.filter(function (h) { return y >= h.from - 1 && (!h.to || y <= h.to + 1); });
+    if (inYear.length) codeHits = inYear;
+  }
+
+  /* Model: field 13, else the model of the chassis code (field 13 sometimes holds only a code) */
+  let model = vcCrModel(make, f13), grade = "";
+  if (model) how.model = "CR field 13";
+  else {
+    const codeIn13 = vcCrNumbers(f13 + "-000000")[0];
+    const hits13 = codeIn13 ? vcCrCodes(codeIn13.code).filter(function (h) { return !make || h.make === make; }) : [];
+    if (codeHits.length) {
+      const named = codeHits.filter(function (h) { return vcCrModel(make, f13 + " " + all) === h.model; });
+      const h = named[0] || codeHits[0];
+      model = h.model; how.model = "chassis code " + chassis.code + (codeHits.length > 1 && !named.length ? " (also: " + codeHits.slice(1).map(function (x) { return x.model; }).join(", ") + ")" : "");
+      if (h.note) grade = h.note;
+    } else if (hits13.length) { model = hits13[0].model; how.model = "code " + codeIn13.code + " in field 13"; if (hits13[0].note) grade = hits13[0].note; }
+    else if (f13 && /[A-Za-z]{2,}/.test(f13)) { model = vcCrTitle(f13); how.model = "CR field 13 (not in our list)"; }
+  }
+  /* Grade: only what the codes tell; blank when it cannot be known */
+  const grades = (VC_GRADES[make] || {})[model] || [];
+  if (!grade && engine && /FXE|\bLE[ABC]\b|^LE[ABC]|HR12DE?-?EM|EM57/i.test(engine.code)) grade = "Hybrid";
+  if (grade) {
+    const g = grades.filter(function (x) { return x.toLowerCase() === grade.toLowerCase(); })[0] ||
+              grades.filter(function (x) { return x.toLowerCase().indexOf(grade.toLowerCase()) === 0; })[0];
+    grade = g || "";
+    if (grade) how.grade = "chassis / engine code";
+  }
+  return { make: make, model: model, grade: grade, yom: yom, chassis: chassis ? chassis.full : "", engine: engine ? engine.full : "",
+           raw: { f12: f12, f13: f13, f19: f19 }, how: how };
+}
+
+/* photo -> JPEG (at most 2000 px, enough for OCR and small to send); a PDF is sent as it is */
+function vcCrPrepare(file) {
+  return new Promise(function (res, rej) {
+    if (file.type === "application/pdf") {
+      if (file.size > 6e6) { rej(new Error("The PDF is too large (max 6 MB).")); return; }
+      const fr = new FileReader();
+      fr.onload = function () { res({ b64: String(fr.result).split(",")[1], mime: "application/pdf" }); };
+      fr.onerror = function () { rej(new Error("Could not read the file.")); };
+      fr.readAsDataURL(file);
+      return;
+    }
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res({ b64: c.toDataURL("image/jpeg", 0.9).split(",")[1], mime: "image/jpeg" });
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("This file is not a photo the app can read. Please use a JPG or PNG photo.")); };
+    img.src = url;
+  });
+}
+
+/* wait until a dropdown has its list (the makes / models come from ikman.lk) */
+function vcCrWait(sel, ms) {
+  return new Promise(function (res) {
+    const t0 = Date.now();
+    (function poll() {
+      if ((!sel.disabled && sel.options.length > 1) || Date.now() - t0 > (ms || 20000)) { res(); return; }
+      setTimeout(poll, 150);
+    })();
+  });
+}
+function vcCrPick(sel, name) {
+  const want = vcNormName(name);
+  if (!want) return false;
+  const opts = Array.prototype.slice.call(sel.options).filter(function (o) { return o.value && o.value !== VC_OTHER; });
+  const o = opts.filter(function (x) { return vcNormName(x.value) === want || vcNormName(x.text) === want; })[0];
+  if (!o) return false;
+  sel.value = o.value;
+  return true;
+}
+function vcCrChange(el) { el.dispatchEvent(new Event("change", { bubbles: true })); }
+
+/* fill the Valuations form with what was found, then run Check */
+async function vcCrApply(d) {
+  const typeSel = document.getElementById("vcType"), makeSel = document.getElementById("vcMake"), modelSel = document.getElementById("vcModel");
+  const gradeSel = document.getElementById("vcGrade"), yearSel = document.getElementById("vcYear");
+  typeSel.value = vcTypeFor(d.make, d.model);
+  vcCrChange(typeSel);
+  await vcCrWait(makeSel);
+  if (!vcCrPick(makeSel, d.make)) { makeSel.value = VC_OTHER; vcCrChange(makeSel); document.getElementById("vcMakeOther").value = d.make; }
+  else vcCrChange(makeSel);
+  await vcCrWait(modelSel);
+  if (d.model) {
+    if (!vcCrPick(modelSel, d.model)) { modelSel.value = VC_OTHER; vcCrChange(modelSel); document.getElementById("vcModelOther").value = d.model; }
+    else vcCrChange(modelSel);
+  }
+  if (d.grade && !gradeSel.disabled && vcCrPick(gradeSel, d.grade)) vcCrChange(gradeSel);
+  await new Promise(function (r) { setTimeout(r, 400); });
+  await vcCrWait(yearSel, 15000);
+  if (d.yom) {
+    if (!yearSel.querySelector('option[value="' + d.yom + '"]')) {
+      const o = document.createElement("option"); o.value = o.textContent = d.yom; yearSel.appendChild(o);
+    }
+    yearSel.disabled = false;
+    yearSel.value = d.yom;
+    vcCrChange(yearSel);
+  }
+  vcShowChassis();
+  if (d.model) runVehicleCheck();
+}
+
+function setupCrScan() {
+  const btn = document.getElementById("vcCrBtn"), file = document.getElementById("vcCrFile"), msg = document.getElementById("vcCrMsg");
+  if (!btn || !file || btn.dataset.ready) return;
+  btn.dataset.ready = "1";
+  const say = function (html, err) { msg.innerHTML = html; msg.hidden = false; msg.classList.toggle("err", !!err); };
+  btn.addEventListener("click", function () { file.value = ""; file.click(); });
+  file.addEventListener("change", function () {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    btn.disabled = true;
+    say("📷 Reading the CR book… (about 10 seconds)");
+    vcCrPrepare(f)
+      .then(function (p) { return api("crScan", [p.b64, p.mime]); })
+      .then(function (r) {
+        const text = (r && r.text) || "", d = vcCrParse(text);
+        const fld = function (name, v, how, none) {
+          return '<span class="vcCrF">' + name + ': <b>' + (v ? escapeHtml(v) : "–") + '</b>' +
+                 (v && how ? ' <small>(' + escapeHtml(how) + ')</small>' : (!v && none ? ' <small>(' + none + ')</small>' : "")) + '</span>';
+        };
+        const head = fld("Make", d.make, d.how.make, "not found") + fld("Model", d.model, d.how.model, "not found") +
+                     fld("Grade", d.grade, d.how.grade, "not in the CR") + fld("YOM", d.yom, "", "not found") +
+                     (d.chassis ? fld("Chassis", d.chassis) : "") + (d.engine ? fld("Engine", d.engine) : "");
+        const raw = '<details><summary>Scanned text</summary><pre>' + escapeHtml(text || "(no text was found)") + '</pre></details>';
+        if (!d.make) { say("Could not find the Make in this photo. Take a clearer photo of the page (flat, good light, the whole page), or fill in the form below.<br>" + head + raw, true); return; }
+        say("CR book: " + head + (d.model ? "" : "<br>Select the model below, then tap Check.") + raw);
+        return vcCrApply(d);
+      })
+      .catch(function (e) {
+        if (e && e.access) { showGate(e.access); return; }
+        say(escapeHtml((e && e.message) || "Could not read the CR book. Please try again."), true);
+      })
+      .then(function () { btn.disabled = false; });
+  });
 }
 
 

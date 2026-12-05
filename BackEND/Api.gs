@@ -61,7 +61,7 @@ function doPost(e) {
     }
     /* quotation by WhatsApp API: needs no spreadsheet copy (the Standalone app has none to keep up to date) */
     if (action === "sendQuote") return json_({ ok: true, data: sendQuote_(access.who.key, body.args || []) });
-    if (action === "checkVehicle" || action === "vcIkman" || action === "vcGradeYears") {
+    if (action === "checkVehicle" || action === "vcIkman" || action === "vcGradeYears" || action === "crScan") {
       return json_({ ok: true, data: dispatch_(action, body.args || []) });
     }
 
@@ -149,6 +149,7 @@ function dispatch_(action, args) {
     case "checkVehicle":        return checkVehicle_(args[0], args[1], args[2], args[3], args[4], args[5], args[6]);
     case "vcIkman":             return vcIkmanInfo_(args[0], args[1], args[2]);
     case "vcGradeYears":        return vcGradeYears_(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+    case "crScan":              return crScan_(args[0], args[1]);
     default: throw new Error("Unknown action: " + action);
   }
 }
