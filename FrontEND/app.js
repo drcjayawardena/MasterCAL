@@ -70,7 +70,7 @@ const VEHICLE_WRITE_ACTIONS = { init:1, saveProductType:1, saveScheduleType:1, a
 
 async function api(action, args) {
 
-  const isCalc = (action !== "init" && action !== "checkVehicle" && action !== "vcIkman" && action !== "vcGradeYears" && action !== "crScan" && action !== "vcLorryGuide" && action !== "resetRequest" && action !== "sendQuote");   /* show the calculating spinner for calc actions */
+  const isCalc = (action !== "init" && action !== "checkVehicle" && action !== "vcIkman" && action !== "vcGradeYears" && action !== "crScan" && action !== "resetRequest" && action !== "sendQuote");   /* show the calculating spinner for calc actions */
   const apiStartedAt = isCalc ? performance.now() : 0;
   if (VEHICLE_WRITE_ACTIONS[action]) {
     calcLastKey = "";                        /* server state changes -> next calcInputs must really run */
@@ -2739,10 +2739,6 @@ function setupVehicleCheck() {
     gradeSel.disabled = !g.length;
   };
   fillGrades();
-  /* lorries: Body / Length (words in the ad title) */
-  vcFill(document.getElementById("vcBody"), VC_LORRY_BODIES.map(vcPair), ["", "Any body"]);
-  vcFill(document.getElementById("vcLength"), VC_LORRY_LENGTHS.map(function (l) { return [l, l + " ft"]; }), ["", "Any length"]);
-  vcLorryToggle();
 
   /* Years ikman.lk has ads for: of the chosen make, and of the chosen model. */
   const ik = { make: null, model: null };
@@ -2768,7 +2764,6 @@ function setupVehicleCheck() {
 
   typeSel.addEventListener("change", function () {
     const type = typeSel.value, my = ++seq;
-    vcLorryToggle();
     ik.make = ik.model = null;
     vcFill(modelSel, [], ["", "Select a make first"]);
     modelSel.disabled = true;
@@ -2885,11 +2880,9 @@ function setupVehicleCheck() {
 var vcClipBase = null;
 function vcClipTry() {
   const box = document.getElementById("vcPasteBox"), btn = document.getElementById("vcPasteBtn");
-  if (!box || !btn || !navigator.clipboard || !navigator.clipboard.readText) return;
+  if (!box || !btn || box.hidden || btn.hidden || !navigator.clipboard || !navigator.clipboard.readText) return;
   navigator.clipboard.readText().then(function (t) {
     t = String(t || "");
-    if (t.indexOf("MCRIYA1:") === 0) { if (t !== vcClipBase) { vcClipBase = t; vcRiyaData(t.slice(8)); } return; }   /* one-click button */
-    if (box.hidden || btn.hidden) return;
     if (!t || t === vcClipBase || t.length < 300 || vcPastePrices(t).length < 3) return;
     vcClipBase = t;
     box.value = t;
@@ -2897,67 +2890,6 @@ function vcClipTry() {
   }, function () { /* no permission: the paste box still works */ });
 }
 document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") vcClipTry(); });
-/* the one-click button also sends the prices straight to the MasterCAL tab that opened riyasewana */
-window.addEventListener("message", function (e) {
-  if (!/^https:\/\/(www\.)?riyasewana\.com$/.test(e.origin) || !e.data || typeof e.data.mcRiya !== "string") return;
-  if (e.data.mcRiya === vcRiyaLast) return;
-  vcRiyaData(e.data.mcRiya);
-});
-
-/* =========================================================
-   RIYASEWANA ONE-CLICK BUTTON (bookmarklet)
-   The officer drags "📊 MasterCAL prices" to the browser's bookmarks bar once. On a riyasewana search page a click
-   on it reads each ad (title + price) and sends them here (to the tab that opened riyasewana, and by the clipboard,
-   which this tab reads when the officer comes back). Here the ads of other models are dropped and, for lorries,
-   the Body / Length filters are applied; then the prices join the estimated value like the copied page.
-========================================================= */
-var vcRiyaLast = "", vcLastCheck = null;   /* vcLastCheck = { model, lorry: { body, length } } of the last Check */
-const VC_RIYA_BOOKMARKLET = "(function(){var S={},A=[],L=document.querySelectorAll('a[href*=\"/buy/\"]');" +
-  "for(var i=0;i<L.length;i++){var a=L[i],h=a.href.split('#')[0];if(S[h])continue;" +
-  "var t=(a.getAttribute('title')||a.textContent||'').replace(/\\s+/g,' ').trim();if(!t)continue;" +
-  "var e=a,p=0;for(var k=0;k<7&&e&&!p;k++){e=e.parentElement;if(!e)break;var o={},q=e.querySelectorAll('a[href*=\"/buy/\"]');" +
-  "for(var j=0;j<q.length;j++)o[q[j].href.split('#')[0]]=1;if(Object.keys(o).length>1)break;" +
-  "var m=(e.innerText||'').match(/Rs\\.?\\s*([\\d,]{5,})/);if(m)p=Number(m[1].replace(/,/g,''));}" +
-  "if(p>=100000){S[h]=1;A.push([t.slice(0,120),p]);}}" +
-  "var d=document.createElement('div');d.style.cssText='position:fixed;z-index:2147483647;top:12px;right:12px;padding:12px 16px;" +
-  "background:#1c5e3a;color:#fff;font:15px Arial;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.3)';" +
-  "if(!/riyasewana\\.com$/.test(location.hostname)||!A.length){d.style.background='#9b1c1c';" +
-  "d.textContent='MasterCAL: no riyasewana ads with prices on this page. Open a riyasewana search page first.';}" +
-  "else{var s='MCRIYA1:'+JSON.stringify({u:location.href,ads:A});" +
-  "try{if(window.opener)window.opener.postMessage({mcRiya:s.slice(8)},'*');}catch(x){}" +
-  "var c=function(){var x=document.createElement('textarea');x.value=s;document.body.appendChild(x);x.select();try{document.execCommand('copy');}catch(y){}x.remove();};" +
-  "try{navigator.clipboard.writeText(s).catch(c);}catch(x){c();}" +
-  "d.textContent='\u2713 '+A.length+' riyasewana prices sent to MasterCAL. Go back to the MasterCAL tab.';}" +
-  "document.body.appendChild(d);setTimeout(function(){d.remove();},6000);})()";
-function vcRiyaBookmarklet() { return "javascript:" + encodeURIComponent(VC_RIYA_BOOKMARKLET); }
-
-function vcRiyaData(json) {
-  vcRiyaLast = json;
-  const root = document.getElementById("vcOut");
-  if (!root || !root.querySelector("#vcPasteOut")) return;
-  let d;
-  try { d = JSON.parse(json); } catch (e) { return; }
-  const ads = (d && d.ads || []).filter(function (a) { return a && typeof a[0] === "string" && Number(a[1]) >= 100000 && Number(a[1]) <= 2e9; });
-  const c = vcLastCheck || {};
-  const words = String(c.model || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const norm = function (t) { return " " + t.toLowerCase().replace(/[^a-z0-9]+/g, " ") + " "; };
-  const fit = ads.filter(function (a) { const t = norm(a[0]); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
-  const res = [];
-  if (c.lorry && c.lorry.body) res.push(VC_LORRY_BODY_RE[c.lorry.body]);
-  if (c.lorry && c.lorry.length) res.push(vcLengthRe(c.lorry.length));
-  const kept = fit.filter(function (a) { return res.every(function (re) { return re.test(a[0]); }); });
-  const out = root.querySelector("#vcPasteOut");
-  if (!kept.length) {
-    out.innerHTML = '<p class="vcErr">' + (ads.length ? ads.length + ' riyasewana ads received, but none ' +
-      (fit.length ? 'says ' + escapeHtml([c.lorry.body, c.lorry.length ? c.lorry.length + " ft" : ""].filter(Boolean).join(" + ")) + ' in its title.' : 'is a ' + escapeHtml(c.model || "this model") + '.')
-      : 'No riyasewana prices were received.') + '</p>';
-    return;
-  }
-  root.querySelectorAll(".vcPreCalc").forEach(function (el) { el.hidden = true; });
-  const dropped = ads.length - kept.length;
-  vcRiyaShow(root, kept.map(function (a) { return Number(a[1]); }),
-    "From riyasewana (one-click button)" + (dropped ? ": " + dropped + " of " + ads.length + " ads left out (other models" + (res.length ? " or not matching Body / Length" : "") + ")." : "."));
-}
 window.addEventListener("focus", vcClipTry);
 
 /* ESTIMATED MARKET VALUE = the "pooled median": every ad price from ikman.lk and riyasewana.com in ONE
@@ -3016,12 +2948,8 @@ function runVehicleCheck() {
   vcClipBase = null;
   if (!phone) try { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { vcClipBase = t; }, function () {}); } catch (e) {}
 
-  const lorry = document.getElementById("vcType").value === "Lorry";
-  const kw = lorry && (document.getElementById("vcBody").value || document.getElementById("vcLength").value)
-    ? { body: document.getElementById("vcBody").value, length: document.getElementById("vcLength").value } : null;
-  vcLastCheck = { model: model, lorry: kw };
   api("checkVehicle", [make, model, year, grade, document.getElementById("vcType").value,
-                       vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel")), kw])
+                       vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel"))])
     .then(function (r) {
       out.innerHTML = (phone ? '' : vcSiteHtml(r.riyasewana, "riyasewana.com")) + vcSiteHtml(r.ikman, "ikman.lk");
       const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
@@ -3054,28 +2982,13 @@ function vcPastePrices(text) {
 }
 
 function vcBindPaste(root) {
-  const bm = root.querySelector(".vcBm");
-  if (bm) bm.addEventListener("click", function (e) {   /* it works on the riyasewana page, not here */
-    e.preventDefault();
-    alert("Drag this button to your browser's bookmarks bar (Ctrl+Shift+B shows the bar). Then click it on the riyasewana search page.");
-  });
   const btn = root.querySelector("#vcPasteBtn");
   if (!btn) return;
   btn.addEventListener("click", function () {
     const box = root.querySelector("#vcPasteBox"), res = root.querySelector("#vcPasteOut");
-    const p = vcPastePrices(box.value);
+    const p = vcPastePrices(box.value).sort(function (a, b) { return a - b; });
     if (!p.length) { res.innerHTML = '<p class="vcErr">No prices found. Copy the whole page (Ctrl+A, Ctrl+C) from the riyasewana search results and paste it again.</p>'; return; }
-    vcRiyaShow(root, p, "");
-  });
-}
-
-/* riyasewana prices -> the same four boxes as ikman.lk, and into the estimated value. note = a line under them */
-function vcRiyaShow(root, p, note) {
-  const res = root.querySelector("#vcPasteOut");
-  if (!res) return;
-  p = p.slice().sort(function (a, b) { return a - b; });
-  {
-    const n = p.length;
+    const n = p.length, sum = p.reduce(function (a, b) { return a + b; }, 0);
     const med = n % 2 ? p[(n - 1) / 2] : Math.round((p[n / 2 - 1] + p[n / 2]) / 2);
     /* the helper (open-search button, paste box, Calculate) is hidden once the summary is shown;
        it comes back the next time Check is pressed */
@@ -3087,8 +3000,8 @@ function vcRiyaShow(root, p, note) {
       '<div><b>' + n + '</b><span>Ads</span></div>' +
       '<div><b>' + vcRs(p[0]) + '</b><span>Lowest price</span></div>' +
       '<div><b>' + vcRs(med) + '</b><span>Median price</span></div>' +
-      '<div><b>' + vcRs(p[n - 1]) + '</b><span>Highest price</span></div></div>' + (note ? '<p class="vcHint">' + note + '</p>' : "");
-  }
+      '<div><b>' + vcRs(p[n - 1]) + '</b><span>Highest price</span></div></div>';
+  });
 }
 
 function vcSiteHtml(r, name) {
@@ -3102,11 +3015,7 @@ function vcSiteHtml(r, name) {
   if (r.blocked) {
     return h + '<p class="vcHint vcPreCalc">' + escapeHtml(name) + ' does not share its data with our server, so open the same search on the site itself:</p>' +
       (r.searchUrl ? '<a class="vcOpenBtn vcPreCalc" href="' + escapeHtml(r.searchUrl) + '" ' + tgt + '>Open ' + escapeHtml(name) + ' search ↗</a>' : '') +
-      '<div class="vcBmBox vcPreCalc"><b>One-click prices:</b> drag this button to your browser\'s bookmarks bar (once): ' +
-      '<a class="vcBm" href="' + escapeHtml(vcRiyaBookmarklet()) + '" title="Drag me to the bookmarks bar">📊 MasterCAL prices</a>' +
-      '<br><small>Then on the riyasewana page click <b>📊 MasterCAL prices</b> in the bookmarks bar and come back here: the prices are added. ' +
-      '(No bookmarks bar? Press Ctrl+Shift+B.)</small></div>' +
-      '<div class="vcPaste"><p class="vcHint vcPreCalc"><b>Or copy the page:</b> On that page press <b>Ctrl+A</b> then <b>Ctrl+C</b> (select all, copy) and come back to this tab: the prices are calculated automatically (if your browser asks to allow clipboard access, choose Allow). Otherwise paste here:</p>' +
+      '<div class="vcPaste"><p class="vcHint vcPreCalc"><b>Want the average price?</b> On that page press <b>Ctrl+A</b> then <b>Ctrl+C</b> (select all, copy) and come back to this tab: the prices are calculated automatically (if your browser asks to allow clipboard access, choose Allow). Otherwise paste here:</p>' +
       '<textarea id="vcPasteBox" class="vcPreCalc" rows="3" placeholder="Paste the riyasewana page text here"></textarea>' +
       '<button type="button" id="vcPasteBtn" class="vcOpenBtn vcPreCalc">Calculate prices</button>' +
       '<div id="vcPasteOut"></div></div></section>';
@@ -3454,87 +3363,6 @@ function vcShowChassis() {
 
 
 /* =========================================================
-   LORRIES (Market tab, Vehicle Type = Lorry)
-   Body / Length: only the ads whose title says it (the server matches "14.5", "14 1/2", "14½", "10/5" ...).
-   Lorry price guide: the most advertised lorries on ikman.lk with the median asking price and the middle half of
-   the prices in year bands (the server builds it from ikman once a day). Tap a lorry to check its current ads.
-========================================================= */
-const VC_LORRY_BODIES = ["Freezer", "Closed / Box", "Open", "Tipper", "Crew cab / Dual purpose"];
-const VC_LORRY_LENGTHS = ["8", "9.5", "10.5", "12.5", "14.5", "16.5", "17.5", "19.5", "20", "22", "24"];
-var vcGuideData = null, vcGuideBusy = false;
-/* the same title rules as the server (VehicleCheck.gs VC_LORRY_BODIES / vcLengthRe_), for the riyasewana one-click prices */
-const VC_LORRY_BODY_RE = {
-  "Freezer": /freez|chiller|refrig|\bcool(er|ing)?\b|-\s?\d+\s?°?\s?c\b/i,
-  "Closed / Box": /\bclos|\bbox\b|container|covered|wing\s*body|al+u?minium|aluminum/i,
-  "Open": /\bopen\b|half\s*body|full\s*body|flat\s*bed/i,
-  "Tipper": /tipp|\bdump|tipping/i,
-  "Crew cab / Dual purpose": /crew|double\s*cab|\bd\s*\/?\s*cab|du[ae]l\s*-?\s*purpose|\bd\s*\/\s*p\b/i
-};
-function vcLengthRe(len) {
-  const w = String(len).split(".")[0], half = /\.5$/.test(len);
-  return half ? new RegExp("(^|[^\\d.])" + w + "\\s*(?:[.\\/',]\\s*5|\\s+1\\s*\\/\\s*2|½)(?!\\d)", "i")
-              : new RegExp("(^|[^\\d.])" + w + "\\s*(?:ft|feet|foot|'|\")(?![a-z])", "i");
-}
-
-function vcLorryToggle() {
-  const on = document.getElementById("vcType").value === "Lorry";
-  document.getElementById("vcForm").classList.toggle("lorry", on);
-  document.querySelectorAll("#vcForm .vcLorry").forEach(function (l) {
-    l.hidden = !on;
-    if (!on) l.querySelector("select").value = "";
-  });
-  vcGuideShow(on);
-}
-function vcMn(v) { return (v / 1e6).toFixed(v >= 1e7 ? 1 : 2) + "M"; }
-
-function vcGuideShow(on) {
-  const box = document.getElementById("vcGuide");
-  if (!box) return;
-  box.hidden = !on;
-  if (!on || vcGuideBusy) return;
-  if (vcGuideData) { if (!box.firstChild) vcGuideRender(); return; }
-  vcGuideBusy = true;
-  box.innerHTML = '<div class="vcGHint" style="padding:10px 12px">🚚 Loading the lorry price guide from ikman.lk… (the first time each day it can take up to a minute)</div>';
-  api("vcLorryGuide", [])
-    .then(function (g) { vcGuideData = g; vcGuideRender(); },
-          function (e) {
-            if (e && e.access) { showGate(e.access); return; }
-            box.innerHTML = '<div class="vcGHint" style="padding:10px 12px">Lorry price guide: ' + escapeHtml((e && e.message) || "could not be loaded") + '</div>';
-          })
-    .then(function () { vcGuideBusy = false; });
-}
-
-function vcGuideRender() {
-  const box = document.getElementById("vcGuide"), g = vcGuideData;
-  if (!box) return;
-  if (!g || !g.rows || !g.rows.length) { box.innerHTML = '<div class="vcGHint" style="padding:10px 12px">The lorry price guide could not be read from ikman.lk right now.</div>'; return; }
-  const cell = function (c) {
-    if (!c) return '<td class="none">–</td>';
-    const few = c.n < 3;
-    return '<td class="' + (few ? "few" : "") + '" title="' + c.n + ' ad prices read (' + c.total + ' ads on ikman.lk)"><b>Rs ' + vcMn(c.med) + '</b><small>' +
-      (few ? c.n + (c.n > 1 ? " ads" : " ad") : vcMn(c.q1).replace("M", "") + " – " + vcMn(c.q3) + " · " + c.total + " ads") + '</small></td>';
-  };
-  box.innerHTML = '<details open><summary>🚚 Lorry price guide (ikman.lk asking prices)</summary>' +
-    '<div class="vcGHint">Median asking price by year of manufacture. Small text: the middle half of the ad prices and the number of ads. ' +
-    'Faded: fewer than 3 ads. Tap a lorry to check its current ads (use Body / Length above to narrow them). Updated ' + escapeHtml(new Date(g.at).toLocaleString()) + '.</div>' +
-    '<div class="vcGWrap"><table class="vcGTable"><thead><tr><th>Lorry</th>' +
-    g.bands.map(function (b) { return '<th>' + escapeHtml(b) + '</th>'; }).join("") + '</tr></thead><tbody>' +
-    g.rows.map(function (r, i) {
-      return '<tr data-i="' + i + '"><td><b>' + escapeHtml(r.brand + " " + r.model) + '</b><small>' + r.ads + ' ads</small></td>' + r.cells.map(cell).join("") + '</tr>';
-    }).join("") + '</tbody></table></div></details>';
-  box.querySelectorAll("tbody tr").forEach(function (tr) {
-    tr.addEventListener("click", function () {
-      const r = g.rows[Number(tr.dataset.i)];
-      vcCrApply({ type: "Lorry", make: r.brand, model: r.model, grade: "", yom: "" }).then(function () {
-        const out = document.getElementById("vcOut");
-        if (out && out.scrollIntoView) out.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    });
-  });
-}
-
-
-/* =========================================================
    CR BOOK SCAN (Market tab)
    The officer takes a photo of the CR book (vehicle registration certificate). The server reads it with
    Google Drive's free OCR (crScan) and the text is searched here:
@@ -3839,7 +3667,7 @@ async function vcCrApply(d) {
   const typeSel = document.getElementById("vcType"), makeSel = document.getElementById("vcMake"), modelSel = document.getElementById("vcModel");
   const gradeSel = document.getElementById("vcGrade"), yearSel = document.getElementById("vcYear");
   /* ikman.lk lists some models under another type than ours (Tata Ace: Lorries): our type first, then the others */
-  const first = d.type || vcTypeFor(d.make, d.model);
+  const first = vcTypeFor(d.make, d.model);
   const types = [first].concat(VC_VEHICLE_TYPES.filter(function (t) { return t !== first; }));
   let found = false;
   for (let i = 0; i < types.length && !found; i++) {

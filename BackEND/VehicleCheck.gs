@@ -151,7 +151,7 @@ function vcGradeYears_(type, brandKey, modelKey, make, model, grade, minY, maxY)
   return out;
 }
 
-function checkVehicle_(make, model, year, grade, type, brandKey, modelKey, kw) {
+function checkVehicle_(make, model, year, grade, type, brandKey, modelKey) {
   make  = String(make  || "").trim().slice(0, 40);
   model = String(model || "").trim().slice(0, 40);
   year  = String(year  || "").trim();
@@ -161,19 +161,16 @@ function checkVehicle_(make, model, year, grade, type, brandKey, modelKey, kw) {
   /* ikman.lk's own path for this model when the app picked it from ikman's list */
   const ikPath = vcKey_(modelKey) ? vcIkmanPath_(type, brandKey, modelKey) : "";
   const ikBody = ikPath ? (VC_IKMAN_CATS[String(type)].body || "") : "";
-  /* lorries: Body / Length filters (words in the ad title); then up to 3 ikman pages are read, so enough ads are left */
-  kw = vcKwClean_(kw);
-  const kwKey = kw ? "|" + kw.body + "|" + kw.length : "";
 
   var cache = null;
   try { cache = CacheService.getScriptCache(); } catch (e) {}
-  const ck = "vc7_" + (make + "|" + model + "|" + year + "|" + grade + "|" + ikPath + "|" + type + kwKey).toLowerCase().replace(/\s+/g, " ");
+  const ck = "vc7_" + (make + "|" + model + "|" + year + "|" + grade + "|" + ikPath + "|" + type).toLowerCase().replace(/\s+/g, " ");
   if (cache) { try { const hit = cache.get(ck); if (hit) return JSON.parse(hit); } catch (e) {} }
 
   const out = {
     make: make, model: model, year: year, grade: grade,
-    ikman: vcKw_(vcGrade_(vcSafe_(function () { return vcIkman_(make, model, year, ikPath, ikBody, kw ? 3 : 1); }), grade), kw),
-    riyasewana: vcKw_(vcGrade_(vcSafe_(function () { return vcRiyasewana_(make, model, year, type); }), grade), kw)
+    ikman: vcGrade_(vcSafe_(function () { return vcIkman_(make, model, year, ikPath, ikBody); }), grade),
+    riyasewana: vcGrade_(vcSafe_(function () { return vcRiyasewana_(make, model, year, type); }), grade)
   };
   if (cache) { try { cache.put(ck, JSON.stringify(out), VC_CACHE_SECONDS); } catch (e) {} }
   return out;
@@ -259,7 +256,7 @@ function vcIkmanParse_(html) {
   return data && data.ads ? data : null;
 }
 
-function vcIkman_(make, model, year, ikPath, ikBody, pages) {
+function vcIkman_(make, model, year, ikPath, ikBody) {
   const yq = year ? "&numeric.model_year.minimum=" + year + "&numeric.model_year.maximum=" + year : "";
   const q = encodeURIComponent(make + " " + model);
   const tries = [
@@ -275,27 +272,9 @@ function vcIkman_(make, model, year, ikPath, ikBody, pages) {
     const d = vcIkmanData_(tries[k]);
     if (d && d.ads.some(function (a) { return vcFits_(a.title, model, year); })) { data = d; used = tries[k]; }
   }
-  /* more pages of the same search (lorry filters keep only some of the ads) */
-  var raw = (data && data.ads) || [];
-  pages = Math.min(Math.max(Number(pages) || 1, 1), 4);
-  if (data && pages > 1) {
-    const total = Number(data.paginationData && data.paginationData.total) || 0;
-    const more = [];
-    for (var pg = 2; pg <= pages && (pg - 1) * 25 < total; pg++) more.push(used + "&page=" + pg);
-    if (more.length) {
-      const seen = {};
-      raw.forEach(function (a) { seen[a.slug] = 1; });
-      UrlFetchApp.fetchAll(more.map(function (u) {
-        return { url: u, muteHttpExceptions: true, followRedirects: true, headers: { "User-Agent": VC_UA, "Accept-Language": "en-US,en;q=0.9" } };
-      })).forEach(function (res) {
-        const d = res.getResponseCode() === 200 ? vcIkmanParse_(res.getContentText()) : null;
-        ((d && d.ads) || []).forEach(function (a) { if (!seen[a.slug]) { seen[a.slug] = 1; raw.push(a); } });
-      });
-    }
-  }
   const ads = [];
-  raw.forEach(function (a) {
-    if (ads.length >= VC_MAX_ADS * pages || !vcFits_(a.title, model, year)) return;   /* drops featured ads of other years */
+  ((data && data.ads) || []).forEach(function (a) {
+    if (ads.length >= VC_MAX_ADS || !vcFits_(a.title, model, year)) return;   /* drops featured ads of other years */
     const when = vcWhen_(a);
     ads.push({ title: String(a.title || ""), price: String(a.price || ""), priceValue: vcPrice_(a.price),
                details: String(a.details || ""), location: String(a.location || ""), when: when,
@@ -426,135 +405,4 @@ function crScan_(b64, mime) {
       catch (e) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e2) {} }
     }
   }
-}
-
-/* ==================================================================
-   LORRIES (Market tab, Vehicle Type = Lorry)
-   1. Body / Length filters: only the ads whose title says it ("Freezer", "14.5 ft", "14 1/2", "10/5" ...).
-   2. Lorry price guide: the most advertised lorry models on ikman.lk, and the asking prices of each in
-      year bands (middle half of the ads + median). Built from ikman once a day and kept in the
-      Script Properties, so it opens at once for everyone.
-   ================================================================== */
-const VC_LORRY_BODIES = {
-  "Freezer": /freez|chiller|refrig|\bcool(er|ing)?\b|-\s?\d+\s?°?\s?c\b/i,
-  "Closed / Box": /\bclos|\bbox\b|container|covered|wing\s*body|al+u?minium|aluminum/i,
-  "Open": /\bopen\b|half\s*body|full\s*body|flat\s*bed/i,
-  "Tipper": /tipp|\bdump|tipping/i,
-  "Crew cab / Dual purpose": /crew|double\s*cab|\bd\s*\/?\s*cab|du[ae]l\s*-?\s*purpose|\bd\s*\/\s*p\b/i
-};
-const VC_LORRY_LENGTHS = ["8", "9.5", "10.5", "12.5", "14.5", "16.5", "17.5", "19.5", "20", "22", "24"];
-
-function vcKwClean_(kw) {
-  if (!kw || typeof kw !== "object") return null;
-  const body = VC_LORRY_BODIES[String(kw.body || "")] ? String(kw.body) : "";
-  const length = VC_LORRY_LENGTHS.indexOf(String(kw.length || "")) >= 0 ? String(kw.length) : "";
-  return body || length ? { body: body, length: length } : null;
-}
-
-/* "14.5" -> 14.5 / 14/5 / 14'5 / 14 1/2 / 14½ ; "20" -> 20 ft / 20 feet / 20' */
-function vcLengthRe_(len) {
-  const w = String(len).split(".")[0], half = /\.5$/.test(len);
-  return half ? new RegExp("(^|[^\\d.])" + w + "\\s*(?:[.\\/',]\\s*5|\\s+1\\s*\\/\\s*2|½)(?!\\d)", "i")
-              : new RegExp("(^|[^\\d.])" + w + "\\s*(?:ft|feet|foot|'|\")(?![a-z])", "i");
-}
-
-function vcKw_(r, kw) {
-  if (!kw || !r || !r.ads) return r;
-  const res = [];
-  if (kw.body) res.push(VC_LORRY_BODIES[kw.body]);
-  if (kw.length) res.push(vcLengthRe_(kw.length));
-  const before = r.ads.length;
-  r.ads = r.ads.filter(function (a) { return res.every(function (re) { return re.test(String(a.title || "")); }); });
-  r.summary = vcSummary_(r.ads);
-  if (!r.ads.length && before) r.why = before + " ads found, but none says " + [kw.body, kw.length ? kw.length + " ft" : ""].filter(Boolean).join(" + ") + " in its title";
-  return r;
-}
-
-const VC_LG_BANDS = [[1970, 2005, "2005 & older"], [2006, 2010, "2006 – 2010"], [2011, 2015, "2011 – 2015"],
-                     [2016, 2020, "2016 – 2020"], [2021, 2100, "2021 & newer"]];
-const VC_LG_PROP = "VC_LORRY_GUIDE_V1", VC_LG_HOURS = 24, VC_LG_MODELS = 14;
-
-/* vcLorryGuide  args = [ refresh? ]  ->  { at, bands: [label], rows: [ { brand, model, brandKey, modelKey, ads,
-   cells: [ { n, total, q1, med, q3 } | null ] } ] } */
-function vcLorryGuide_(refresh) {
-  const props = PropertiesService.getScriptProperties();
-  var old = null;
-  try { old = JSON.parse(props.getProperty(VC_LG_PROP) || "null"); } catch (e) {}
-  if (old && old.rows && old.rows.length && !(refresh && Date.now() - old.at > 3600e3) && Date.now() - old.at < VC_LG_HOURS * 3600e3) return old;
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) { if (old) return old; lock.waitLock(60000); }
-  try {
-    try { const again = JSON.parse(props.getProperty(VC_LG_PROP) || "null"); if (again && again.at !== (old && old.at) && again.rows.length) return again; } catch (e) {}
-    const out = vcLorryGuideBuild_();
-    if (out.rows.length) { try { props.setProperty(VC_LG_PROP, JSON.stringify(out)); } catch (e) {} }
-    else if (old) return old;
-    return out;
-  } finally { lock.releaseLock(); }
-}
-
-function vcFetchAllIkman_(urls) {
-  const out = [];
-  for (var i = 0; i < urls.length; i += 20) {
-    UrlFetchApp.fetchAll(urls.slice(i, i + 20).map(function (u) {
-      return { url: u, muteHttpExceptions: true, followRedirects: true, headers: { "User-Agent": VC_UA, "Accept-Language": "en-US,en;q=0.9" } };
-    })).forEach(function (res) { out.push(res.getResponseCode() === 200 ? res.getContentText() : ""); });
-  }
-  return out;
-}
-function vcIkmanFilters_(html) {
-  const i = html.indexOf("window.initialData = ");
-  if (i < 0) return null;
-  try {
-    const d = JSON.parse(html.slice(i + 21, html.indexOf("</script>", i)).trim().replace(/;\s*$/, ""));
-    return (d && d.serp && d.serp.filtersMeta && d.serp.filtersMeta.dynamic) || null;
-  } catch (e) { return null; }
-}
-function vcQuart_(p, q) {   /* p sorted */
-  const x = (p.length - 1) * q, lo = Math.floor(x), hi = Math.ceil(x);
-  return p[lo] + (p[hi] - p[lo]) * (x - lo);
-}
-const vcR10k_ = function (v) { return Math.round(v / 10000) * 10000; };
-
-function vcLorryGuideBuild_() {
-  const base = "https://ikman.lk/en/ads/sri-lanka/lorries";
-  /* 1. brands with the most lorry ads */
-  const top = vcIkmanFilters_(vcFetchAllIkman_([base])[0] || "") || [];
-  const brandF = top.filter(function (f) { return f.key === "brand"; })[0];
-  const brands = ((brandF && brandF.values) || []).filter(function (v) { return v.count >= 10; })
-    .sort(function (a, b) { return b.count - a.count; }).slice(0, 10);
-  /* 2. their models (ikman lists a brand's models on the brand page) */
-  const models = [];
-  vcFetchAllIkman_(brands.map(function (b) { return base + "/" + b.key; })).forEach(function (html, k) {
-    const dyn = vcIkmanFilters_(html) || [];
-    const bf = dyn.filter(function (f) { return f.key === "brand"; })[0];
-    const me = bf && (bf.values || []).filter(function (v) { return v.key === brands[k].key; })[0];
-    ((me && me.children) || []).forEach(function (c) {
-      if (c.count >= 8 && !/(^|-)other-model$/.test(c.key))
-        models.push({ brand: String(brands[k].label), brandKey: String(brands[k].key), model: String(c.label), modelKey: String(c.key), ads: Number(c.count) });
-    });
-  });
-  models.sort(function (a, b) { return b.ads - a.ads; });
-  const rows = models.slice(0, VC_LG_MODELS);
-  /* 3. each model in each year band (ikman's own year filter) */
-  const urls = [];
-  rows.forEach(function (r) {
-    const path = base + "/" + r.brandKey + "/" + (r.modelKey.indexOf(r.brandKey + "-") === 0 ? r.modelKey.slice(r.brandKey.length + 1) : r.modelKey);
-    VC_LG_BANDS.forEach(function (b) {
-      urls.push(path + "?sort=date&order=desc&numeric.model_year.minimum=" + b[0] + "&numeric.model_year.maximum=" + b[1]);
-    });
-  });
-  const pages = vcFetchAllIkman_(urls);
-  rows.forEach(function (r, i) {
-    r.cells = VC_LG_BANDS.map(function (b, j) {
-      const d = pages[i * VC_LG_BANDS.length + j] ? vcIkmanParse_(pages[i * VC_LG_BANDS.length + j]) : null;
-      if (!d) return null;
-      const p = d.ads.map(function (a) { return vcPrice_(a.price); }).filter(function (v) { return v >= 100000 && v <= 500000000; })
-                 .sort(function (x, y) { return x - y; });
-      if (!p.length) return null;
-      return { n: p.length, total: Number(d.paginationData && d.paginationData.total) || p.length,
-               q1: vcR10k_(vcQuart_(p, 0.25)), med: vcR10k_(vcQuart_(p, 0.5)), q3: vcR10k_(vcQuart_(p, 0.75)) };
-    });
-  });
-  return { at: Date.now(), bands: VC_LG_BANDS.map(function (b) { return b[2]; }),
-           rows: rows.filter(function (r) { return r.cells.some(Boolean); }) };
 }
