@@ -165,7 +165,7 @@ function checkVehicle_(make, model, year, grade, type, brandKey, modelKey) {
 
   var cache = null;
   try { cache = CacheService.getScriptCache(); } catch (e) {}
-  const ck = "vc8_" + (make + "|" + model + "|" + year + "|" + grade + "|" + ikPath + "|" + type).toLowerCase().replace(/\s+/g, " ");
+  const ck = "vc9_" + (make + "|" + model + "|" + year + "|" + grade + "|" + ikPath + "|" + type).toLowerCase().replace(/\s+/g, " ");
   if (cache) { try { const hit = cache.get(ck); if (hit) return JSON.parse(hit); } catch (e) {} }
 
   const out = {
@@ -280,7 +280,8 @@ function vcIkman_(make, model, year, ikPath, ikBody) {
     ads.push({ title: String(a.title || ""), price: String(a.price || ""), priceValue: vcPrice_(a.price),
                details: String(a.details || ""), location: String(a.location || ""), when: when,
                age: vcAgeMinutes_(when),
-               url: "https://ikman.lk/en/ad/" + encodeURIComponent(String(a.slug || "")) });
+               url: "https://ikman.lk/en/ad/" + encodeURIComponent(String(a.slug || "")),
+               imgs: vcIkmanImgs_(a) });
   });
   /* newest first: featured / top ads come first on ikman even when they are old */
   ads.sort(function (x, y) { return x.age - y.age; });
@@ -302,6 +303,15 @@ function vcAgeMinutes_(when) {
   if (!m) return 1e9;
   const per = { min: 1, hour: 60, day: 1440, week: 10080, month: 43200, year: 525600 };
   return Number(m[1]) * per[m[2]];
+}
+
+/* The ad's photos (up to 8) as base addresses: the app adds the size ("/620/466/fitted.jpg"). The Market tab shows
+   the first one in the ads list and compares all of them with a customer's photos. */
+function vcIkmanImgs_(a) {
+  const im = a && a.images, slug = String(a && a.slug || "").replace(/[^a-z0-9-]/gi, "");
+  if (!im || !im.ids || !/^https:\/\/[a-z0-9.-]+$/i.test(String(im.base_uri || ""))) return [];
+  return im.ids.slice(0, 8).filter(function (id) { return /^[0-9a-f-]{20,40}$/i.test(id); })
+    .map(function (id) { return im.base_uri + "/" + slug + "/" + id; });
 }
 
 /* ---------- riyasewana.com ---------- */
@@ -363,6 +373,8 @@ function vcRiyasewana_(make, model, year, type) {
       if (pm) { o.price = pm[0].replace(/\s+/g, " ").trim(); o.priceValue = vcPrice_(pm[0]); }
     }
     if (!o.km) { const k = text.match(/[\d,.]+\s*km\b/i); if (k) o.km = k[0]; }
+    /* the ad's main photo: the list shows the small copy ("/thumb/thumb<name>"), the full one is "/uploads/<name>" */
+    if (!o.img) { const t = (a.body + " " + text).match(/riyasewana\.com\/thumb\/thumb([a-z0-9-]+\.jpe?g)/i) || a.body.match(/\/thumb\/thumb([a-z0-9-]+\.jpe?g)/i); if (t) o.img = t[1]; }
     if (!o.year) { const y = text.match(/\b(?:19|20)\d{2}\b/); if (y) o.year = y[0]; }
   });
   const ads = [];
@@ -373,7 +385,8 @@ function vcRiyasewana_(make, model, year, type) {
     const ty = a.title.match(/\b(?:19|20)\d{2}\b/g);
     const adYear = ty ? ty[ty.length - 1] : a.year;
     if (year && adYear && adYear !== String(year)) return;   /* promoted ads of other years at the top of the page */
-    ads.push({ title: a.title, price: a.price, priceValue: a.priceValue, details: a.km || adYear || "", location: "", when: "", url: a.url });
+    ads.push({ title: a.title, price: a.price, priceValue: a.priceValue, details: a.km || adYear || "", location: "", when: "", url: a.url,
+               thumb: a.img ? "https://riyasewana.com/thumb/thumb" + a.img : "", imgs: a.img ? ["https://riyasewana.com/uploads/" + a.img] : [] });
   });
   const out = { site: "riyasewana.com", searchUrl: url, ads: ads, summary: vcSummary_(ads) };
   /* The page loaded but nothing was recognised: say how much came back, so the parser can be fixed */

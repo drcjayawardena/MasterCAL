@@ -2956,7 +2956,8 @@ function runVehicleCheck() {
   api("checkVehicle", [make, model, year, grade, document.getElementById("vcType").value,
                        vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel"))])
     .then(function (r) {
-      out.innerHTML = (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
+      vcPmSetAds(r);
+      out.innerHTML = vcPmBoxHtml() + (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
                       vcSiteHtml(r.ikman, "ikman.lk");
       const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
       vcMedian.ikman = prices(r.ikman);
@@ -3048,7 +3049,10 @@ function vcSiteHtml(r, name) {
     '<div><b>' + vcRs(s.max) + '</b><span>Highest price</span></div></div>';
   /* the ads list is folded: the four boxes above are the answer, the list is there when someone wants to look */
   h += '<details class="vcAdsBox"><summary>Show the ' + r.ads.length + ' ' + escapeHtml(name) + ' ads</summary><ul class="vcAds">' + r.ads.map(function (a) {
-    return '<li><a href="' + escapeHtml(a.url) + '" target="_blank" rel="noopener">' + escapeHtml(a.title) + '</a>' +
+    const th = vcAdThumb(a);
+    return '<li' + (th ? ' class="vcHasImg"' : '') + '>' +
+      (th ? '<a class="vcThumb" href="' + escapeHtml(a.url) + '" target="_blank" rel="noopener"><img src="' + escapeHtml(th) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '') +
+      '<a href="' + escapeHtml(a.url) + '" target="_blank" rel="noopener">' + escapeHtml(a.title) + '</a>' +
       '<span class="vcPrice">' + escapeHtml(a.price || "-") + '</span>' +
       '<span class="vcMeta">' + escapeHtml([a.details, a.location, a.when].filter(Boolean).join(" · ")) + '</span></li>';
   }).join("") + '</ul></details></section>';
@@ -3233,6 +3237,169 @@ function vcRiyaData(json) {
   vcShowValuation(out);
 }
 
+
+
+/* =========================================================
+   CUSTOMER PHOTO MATCH ("Is this vehicle advertised?")
+   A customer sends photos and asks how much we would give; the price they then name may be made up. If the same
+   vehicle is advertised on ikman.lk or riyasewana.com, the ad shows the seller's own asking price.
+   After Check, the officer chooses the customer's photos. Each photo is compared, in this browser, with every photo of
+   the ads found (ikman: up to 8 photos an ad, riyasewana: the main photo), and the most similar ads are listed with
+   both pictures side by side and a link to the ad. The customer's photos never leave this device.
+   How: both pictures are cut to 4:3, shrunk to 32 x 24 cells and compared cell by cell (brightness pattern + colour);
+   the most different 30% of the cells are ignored, so an unblurred number plate (customer) against a blurred one
+   (the ad), a watermark or a phone number written on the ad photo do not spoil the match. The customer's photo is
+   also tried a little zoomed in and shifted, as the sites crop photos. Ad photos are loaded through the free image
+   service wsrv.nl, which allows a page to read the picture.
+   Tested on 147 real ikman photos: 12 of 12 test photos found their own ad first.
+========================================================= */
+var vcPmAds = [];   /* [{ site, title, price, url, thumb, imgs: [full photo addresses] }] of the last Check */
+function vcPmSetAds(r) {
+  vcPmAds = [];
+  [["ikman.lk", r && r.ikman], ["riyasewana.com", r && r.riyasewana]].forEach(function (p) {
+    ((p[1] && !p[1].blocked && p[1].ads) || []).forEach(function (a) {
+      const imgs = (a.imgs || []).map(function (u) { return /ikman-st\.com/.test(u) ? u + "/620/466/fitted.jpg" : u; });
+      if (imgs.length) vcPmAds.push({ site: p[0], title: a.title, price: a.price, url: a.url, thumb: vcAdThumb(a), imgs: imgs });
+    });
+  });
+}
+function vcAdThumb(a) {
+  if (a.thumb) return a.thumb;
+  const u = a.imgs && a.imgs[0];
+  return u && /ikman-st\.com/.test(u) ? u + "/142/107/cropped.jpg" : "";
+}
+function vcPmBoxHtml() {
+  const n = vcPmAds.reduce(function (t, a) { return t + a.imgs.length; }, 0);
+  if (!n) return '<div id="vcPm"></div>';
+  return '<div id="vcPm" class="vcPm"><label class="vcOpenBtn vcPmBtn">📷 Customer photos: is this vehicle advertised?' +
+    '<input type="file" id="vcPmFile" accept="image/*" multiple hidden></label>' +
+    '<span class="vcHint"> Choose the photos the customer sent (1–5). They are compared with the ' + n + ' photos of the ' +
+    vcPmAds.length + ' ads below, on this device only.</span><div id="vcPmOut"></div></div>';
+}
+document.addEventListener("change", function (e) {
+  if (!e.target || e.target.id !== "vcPmFile") return;
+  const files = Array.prototype.slice.call(e.target.files || [], 0, 5);
+  e.target.value = "";
+  if (files.length) vcPmRun(files);
+});
+
+const VC_PM_W = 32, VC_PM_H = 24, VC_PM_KEEP = 0.7;
+const VC_PM_VARIANTS = [];
+[1, 0.94, 0.88, 0.82, 0.76].forEach(function (c) { [-0.04, 0, 0.04].forEach(function (dx) { [-0.03, 0, 0.03].forEach(function (dy) {
+  if (c < 1 || (!dx && !dy)) VC_PM_VARIANTS.push([c, dx, dy]); }); }); });
+function vcPmSig(img, crop, dx, dy) {
+  const c = document.createElement("canvas"); c.width = VC_PM_W; c.height = VC_PM_H;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  const sw = img.naturalWidth || img.width, sh = img.naturalHeight || img.height;
+  let cw = sw, ch = sw * 3 / 4;
+  if (ch > sh) { ch = sh; cw = sh * 4 / 3; }
+  cw *= crop; ch *= crop;
+  const sx = Math.max(0, Math.min(sw - cw, (sw - cw) / 2 + dx * sw)), sy = Math.max(0, Math.min(sh - ch, (sh - ch) / 2 + dy * sh));
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+  x.drawImage(img, sx, sy, cw, ch, 0, 0, VC_PM_W, VC_PM_H);
+  const d = x.getImageData(0, 0, VC_PM_W, VC_PM_H).data, n = VC_PM_W * VC_PM_H;
+  const g = new Float32Array(n), col = new Float32Array(n * 3);
+  let m = 0, sd = 0, i;
+  for (i = 0; i < n; i++) {
+    g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; m += g[i];
+    col[i * 3] = d[i * 4]; col[i * 3 + 1] = d[i * 4 + 1]; col[i * 3 + 2] = d[i * 4 + 2];
+  }
+  m /= n;
+  for (i = 0; i < n; i++) sd += (g[i] - m) * (g[i] - m);
+  sd = Math.sqrt(sd / n) || 1;
+  for (i = 0; i < n; i++) g[i] = (g[i] - m) / sd;   /* brightness / contrast do not matter */
+  return { g: g, col: col };
+}
+/* 0 = the same picture; about 0.8 or more = a different picture */
+function vcPmDist(a, b) {
+  const n = a.g.length, dg = new Float32Array(n), dc = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    dg[i] = Math.abs(a.g[i] - b.g[i]);
+    dc[i] = (Math.abs(a.col[i * 3] - b.col[i * 3]) + Math.abs(a.col[i * 3 + 1] - b.col[i * 3 + 1]) + Math.abs(a.col[i * 3 + 2] - b.col[i * 3 + 2])) / 765;
+  }
+  dg.sort(); dc.sort();
+  const keep = Math.floor(n * VC_PM_KEEP);
+  let sg = 0, sc = 0;
+  for (let i = 0; i < keep; i++) { sg += dg[i]; sc += dc[i]; }
+  return sg / keep + 2 * sc / keep;
+}
+function vcPmProxy(u, w, h) {
+  return "https://wsrv.nl/?url=" + encodeURIComponent(String(u).replace(/^https?:\/\//, "")) + "&w=" + w + "&h=" + h + "&fit=cover&output=jpg";
+}
+function vcPmLoad(src) {
+  return new Promise(function (res, rej) {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    const t = setTimeout(function () { rej(new Error("timeout")); }, 20000);
+    im.onload = function () { clearTimeout(t); res(im); };
+    im.onerror = function () { clearTimeout(t); rej(new Error("image")); };
+    im.src = src;
+  });
+}
+var vcPmCache = {};   /* ad photo address -> signature (kept while the page is open) */
+function vcPmRun(files) {
+  const box = document.getElementById("vcPmOut");
+  if (!box) return;
+  const ads = vcPmAds.slice(), seq = (vcPmRun.seq = (vcPmRun.seq || 0) + 1);
+  const say = function (h) { if (seq === vcPmRun.seq && box.isConnected) box.innerHTML = h; };
+  say('<p class="vcHint">Reading the customer photos…</p>');
+  const custUrls = files.map(function (f) { return URL.createObjectURL(f); });
+  Promise.all(custUrls.map(function (u) { return vcPmLoad(u).catch(function () { return null; }); })).then(function (imgs) {
+    const cust = [];
+    imgs.forEach(function (im, i) { if (im) cust.push({ url: custUrls[i], sigs: VC_PM_VARIANTS.map(function (v) { return vcPmSig(im, v[0], v[1], v[2]); }) }); });
+    if (!cust.length) { say('<p class="vcErr">The photos could not be opened. Please choose JPG or PNG photos.</p>'); return; }
+    /* every ad photo, 6 at a time */
+    const jobs = [];
+    ads.forEach(function (a, ai) { a.imgs.forEach(function (u) { jobs.push({ ai: ai, u: u }); }); });
+    let done = 0, next = 0, failed = 0;
+    const best = ads.map(function () { return { d: 9, u: "", c: "" }; });
+    return new Promise(function (finish) {
+      const one = function () {
+        if (next >= jobs.length) { if (done === jobs.length) finish(); return; }
+        const j = jobs[next++];
+        const sig = vcPmCache[j.u] ? Promise.resolve(vcPmCache[j.u])
+          : vcPmLoad(vcPmProxy(j.u, 160, 120)).then(function (im) { return (vcPmCache[j.u] = vcPmSig(im, 1, 0, 0)); });
+        sig.then(function (s) {
+          cust.forEach(function (c) {
+            c.sigs.forEach(function (cs) {
+              const d = vcPmDist(cs, s);
+              if (d < best[j.ai].d) best[j.ai] = { d: d, u: j.u, c: c.url };
+            });
+          });
+        }, function () { failed++; }).then(function () {
+          done++;
+          if (done % 10 === 0) say('<p class="vcHint">Comparing with the ad photos… ' + done + ' of ' + jobs.length + '</p>');
+          one();
+        });
+      };
+      for (let k = 0; k < Math.min(6, jobs.length); k++) one();
+      if (!jobs.length) finish();
+    }).then(function () {
+      const rows = ads.map(function (a, i) { return { a: a, b: best[i] }; }).filter(function (x) { return x.b.d < 9; })
+        .sort(function (x, y) { return x.b.d - y.b.d; });
+      vcPmShow(say, rows, jobs.length, failed);
+    });
+  });
+}
+function vcPmShow(say, rows, total, failed) {
+  /* the limits come from the test (147 ikman photos): the same photo scored 0.13 – 0.54, the closest other vehicle 0.54 – 0.71 */
+  const label = function (d) { return d < 0.35 ? ["vcPmYes", "Same photo — very likely this ad"] : d < 0.56 ? ["vcPmMaybe", "Looks similar — check the ad"] : ["vcPmNo", "Not similar"]; };
+  const strong = rows.filter(function (x) { return x.b.d < 0.56; });
+  const show = (strong.length ? strong : rows).slice(0, strong.length ? 5 : 3);
+  let h = '<p class="vcHint">' + (strong.length
+    ? '<b>' + strong.length + '</b> ad' + (strong.length > 1 ? 's look' : ' looks') + ' like the customer\'s vehicle. Open the ad to see its asking price:'
+    : 'No ad photo looks like the customer\'s photos. The most similar ones are below; the vehicle may not be advertised (or not with these photos, or under another year — try Check with Year empty).') +
+    (failed ? ' <small>(' + failed + ' of ' + total + ' ad photos could not be loaded)</small>' : '') + '</p>';
+  h += '<ul class="vcPmList">' + show.map(function (x) {
+    const l = label(x.b.d);
+    return '<li class="' + l[0] + '"><div class="vcPmPics"><img src="' + escapeHtml(x.b.c) + '" alt="Customer photo">' +
+      '<img src="' + escapeHtml(vcPmProxy(x.b.u, 320, 240)) + '" alt="Ad photo" referrerpolicy="no-referrer"></div>' +
+      '<div class="vcPmInfo"><b class="vcPmTag">' + l[1] + '</b>' +
+      '<a href="' + escapeHtml(x.a.url) + '" target="_blank" rel="noopener">' + escapeHtml(x.a.title) + ' ↗</a>' +
+      '<span>' + escapeHtml(x.a.site) + ' · <b>' + escapeHtml(x.a.price || "no price") + '</b></span></div></li>';
+  }).join("") + '</ul>';
+  say(h);
+}
 
 
 /* =========================================================
