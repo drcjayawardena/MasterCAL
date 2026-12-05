@@ -1553,41 +1553,62 @@ function rsRenderResidual(rows, period) {
   const say = function (t, warn) { if (note) { note.textContent = t; note.className = "rsNote" + (warn ? " warn" : ""); } };
   const n = Math.min(Number(period) || 0, Array.isArray(rows) ? rows.length - 1 : 0);
   const first = rows && rows[1] || [];
-  const P = rsNum(first[1]), i1 = rsNum(first[4]);
+  /* the sheet's columns, found by their headings (4W: RENTAL NO | OPENING | CAPITAL PAYMENT | MONTHLY INTEREST |
+     MONTHLY FIXED INSTALLMENT | CAP REC); the residual schedule uses the same columns in the same order */
+  const head = (rows && rows[0] || []).map(function (v) { return v == null ? "" : String(v); });
+  const H = head.map(function (t) { return t.toUpperCase(); });
+  const at = function (re, dflt) { for (let c = 1; c < H.length; c++) if (re.test(H[c])) return c; return dflt; };
+  const cOpen = at(/OPENING/, 1), cInt = at(/INTEREST/, 4), cPay = at(/INSTALLMENT|RENTAL(?! NO)/, 2);
+  const cCap = at(/CAPITAL PAYMENT|^CAPITAL$/, 3);
+  const cLast = [1, 2, 3, 4, 5].filter(function (c) { return [cOpen, cInt, cPay, cCap].indexOf(c) < 0; })[0] || 5;
+  const P = rsNum(first[cOpen]), i1 = rsNum(first[cInt]);
   const R = rsNum(document.getElementById("lastMonthRental").textContent);
   const RV = rsNum(document.getElementById("bulkAmount").textContent);
   const cardTotal = rsNum(document.getElementById("lastMonthTotalPaid").textContent);
-  if (!n || !P || !R || !RV) {
+  if (!n || !P || !R || !RV || !i1) {
     body.innerHTML = "";
     say("No residual figures for this facility (the Rental with Residual card is empty).", true);
     return;
   }
   const r = i1 / P;   /* monthly interest rate of the sheet's schedule */
-  const head = (rows[0] || []).map(function (v) { return v == null ? "" : String(v); });
+  /* the remaining column (CAP REC): learn from the sheet's first row what it holds */
+  const cap1 = rsNum(first[cCap]), last1 = rsNum(first[cLast]), near = function (x, y) { return Math.abs(x - y) <= Math.max(1, Math.abs(y) * 0.002); };
+  const lastKind = near(last1, P - cap1) ? "closing" : near(last1, cap1) ? "capSum" : near(last1, cap1 / P * 100) ? "capPct" : "closing";
+  if (lastKind === "closing" && !near(last1, P - cap1)) head[cLast] = "CLOSING - CAPITAL BALANCE";
   const cells = function (arr, cls) {
     return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + arr.map(function (v) { return '<td>' + escapeHtml(v) + '</td>'; }).join("") + '</tr>';
   };
-  let h = cells(head.length === 6 ? head : ["RENTAL NO", "OPENING - CAPITAL BALANCE", "MONTHLY FIXED INSTALLMENT", "CAPITAL PAYMENT", "MONTHLY INTEREST", "CLOSING - CAPITAL BALANCE"]);
-  let open = P, paid = 0;
-  const tol = Math.max(100, RV * 0.005);
+  const line = function (no, open, pay, capital, interest, close, capSum) {
+    const o = [String(no), "", "", "", "", ""];
+    o[cOpen] = open; o[cPay] = pay; o[cCap] = capital; o[cInt] = interest;
+    o[cLast] = lastKind === "capSum" ? capSum : lastKind === "capPct" ? (capSum === "" ? "" : capSum + "%") : close;
+    return o;
+  };
+  let h = cells(head.length === 6 ? head : ["RENTAL NO", "OPENING - CAPITAL BALANCE", "CAPITAL PAYMENT", "MONTHLY INTEREST", "MONTHLY FIXED INSTALLMENT", "CLOSING - CAPITAL BALANCE"]);
+  /* The card's figures: the Residual Rental for months 1 … n-1 and the Residual Value as the LAST rental (month n),
+     so Total Paid = Residual Rental x (n-1) + Residual Value. The sheet lends a little more in this case (its two
+     "Total Paid - Total Interest" differ); that difference is added to the opening balance. */
+  const num = function (id) { const e = document.getElementById(id); return e ? rsNum(e.textContent) : 0; };
+  const resInt = num("lastMonthInterest"), normPaid = num("totalPaid"), normInt = num("totalInterest");
+  const extra = cardTotal && resInt && normPaid && normInt ? (cardTotal - resInt) - (normPaid - normInt) : 0;
+  const P0 = P + (Math.abs(extra) < P * 0.05 ? extra : 0);
+  let open = P0, paid = 0, capSum = 0, lastInt = 0;
+  const capShow = function (x) { return lastKind === "capPct" ? (x / P0 * 100).toFixed(2) : rsMoney(x); };
   for (let m = 1; m <= n; m++) {
-    const interest = open * r;
-    let pay = R, capital = R - interest, close = open - capital;
-    /* last rental: the cents lost by rounding the rental are put right here, so exactly the Residual Value is left */
-    if (m === n && Math.abs(close - RV) <= tol) { close = RV; capital = open - RV; pay = capital + interest; }
-    h += cells([String(m), rsMoney(open), rsMoney(pay), rsMoney(capital), rsMoney(interest), rsMoney(close)]);
+    let interest = open * r, pay = R, capital = R - interest, close = open - capital;
+    if (m === n) { lastInt = interest; pay = RV; capital = open; interest = RV - open; close = 0; }   /* the residual value clears the loan */
+    capSum += capital;
+    h += cells(line(m, rsMoney(open), rsMoney(pay), rsMoney(capital), rsMoney(interest), rsMoney(close), capShow(capSum)), m === n ? "rsResidual" : "");
     paid += pay; open = close;
   }
-  /* what is left after the last rental is the residual value, paid at the end */
-  h += cells(["Residual", rsMoney(open), rsMoney(open), rsMoney(open), rsMoney(0), rsMoney(0)], "rsResidual");
-  paid += open;
-  h += cells(["Total", "", rsMoney(paid), "", rsMoney(paid - P), ""], "rsTotal");
+  h += cells(line("Total", "", rsMoney(paid), rsMoney(P0), rsMoney(paid - P0), "", ""), "rsTotal");
   body.innerHTML = h;
-  const off = Math.abs(open - RV), offTotal = cardTotal ? Math.abs(paid - cardTotal) : 0;
-  if (off > tol || offTotal > Math.max(100, cardTotal * 0.005))
-    say("Check: this schedule leaves " + rsMoney(open) + " at the end, the card says Residual Value " + rsMoney(RV) +
-        (cardTotal ? " and Total Paid " + rsMoney(cardTotal) : "") + ". Bullet payments are not in this schedule.", true);
-  else say(n + " rentals of " + rsMoney(R) + ", then the Residual Value " + rsMoney(RV) + ".");
+  /* the last month's interest should be about one month's interest: if not, these figures do not fit together */
+  const lastRow = body.querySelectorAll("tr.rsResidual td")[cInt];
+  const lastIntShown = lastRow ? rsNum(lastRow.textContent) : 0;
+  if (Math.abs(lastIntShown - lastInt) > Math.max(2000, RV * 0.01) || (cardTotal && Math.abs(paid - cardTotal) > 1))
+    say("Check: these figures do not fit the Rental with Residual card exactly (e.g. bullet payments are not in this schedule).", true);
+  else say((n - 1) + " rentals of " + rsMoney(R) + ", then the last rental = Residual Value " + rsMoney(RV) + ".");
 }
 
 function renderRentalSchedule(rows, period) {
