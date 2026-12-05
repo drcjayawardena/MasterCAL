@@ -2683,6 +2683,11 @@ function vcYearsFor(make, model, grade, ik) {
 
 /* items: [value, text] or [value, text, ikmanKey] */
 function vcFill(sel, items, first) {
+  /* Make and Model lists: A to Z ("Other…" stays last) */
+  if (sel.id === "vcMake" || sel.id === "vcModel")
+    items = items.filter(function (it) { return it[0] !== VC_OTHER; })
+      .sort(function (a, b) { return String(a[0]).localeCompare(String(b[0]), "en", { numeric: true, sensitivity: "base" }); })
+      .concat(items.filter(function (it) { return it[0] === VC_OTHER; }));
   sel.innerHTML = "";
   [first].concat(items).forEach(function (it) {
     const o = document.createElement("option");
@@ -2718,9 +2723,101 @@ function vcOtherToggle(sel, box) {
   if (!box.hidden) box.focus();
 }
 
+/* TYPE TO SEARCH: a text box over a <select>. Typing a few letters lists the matching options
+   (names that start with the letters first); tapping one selects it in the real <select>, which then
+   fires "change" as before. The <select> stays in the page (hidden), so the rest of the code is unchanged. */
+function vcCombo(sel) {
+  const wrap = document.createElement("div");
+  wrap.className = "vcCombo";
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+  sel.required = false;              /* Check itself says "Please select a make and model." */
+  sel.tabIndex = -1;
+  const inp = document.createElement("input");
+  inp.type = "text"; inp.className = "vcComboIn"; inp.autocomplete = "off"; inp.spellcheck = false;
+  inp.setAttribute("autocapitalize", "off"); inp.setAttribute("role", "combobox");
+  const list = document.createElement("ul");
+  list.className = "vcComboList"; list.hidden = true;
+  wrap.appendChild(inp); wrap.appendChild(list);
+  let shown = [], active = -1;
+
+  const optText = function (o) { return o.textContent; };
+  const sync = function () {
+    const o = sel.options[sel.selectedIndex];
+    inp.value = o && o.value ? optText(o) : "";
+    inp.placeholder = sel.options[0] ? optText(sel.options[0]) : "";
+    inp.disabled = sel.disabled;
+  };
+  const close = function () { list.hidden = true; active = -1; };
+  const paint = function () {
+    list.innerHTML = shown.map(function (o, i) {
+      return '<li data-i="' + i + '"' + (i === active ? ' class="on"' : '') + '>' + escapeHtml(optText(o)) + '</li>';
+    }).join("") || '<li class="none">No match. Choose "Other…" to type it.</li>';
+    list.hidden = false;
+    const on = list.querySelector("li.on");
+    if (on) on.scrollIntoView({ block: "nearest" });
+  };
+  const filter = function (q) {
+    q = q.trim().toLowerCase();
+    const opts = Array.prototype.slice.call(sel.options).filter(function (o) { return o.value; });
+    if (!q) { shown = opts; }
+    else {
+      const starts = [], word = [], has = [];   /* "pr": Premio, Prius, then Land Cruiser Prado */
+      opts.forEach(function (o) {
+        const t = optText(o).toLowerCase();
+        if (o.value === VC_OTHER) return;
+        if (t.indexOf(q) === 0) starts.push(o);
+        else if (t.split(/[\s\-]+/).some(function (w) { return w.indexOf(q) === 0; })) word.push(o);
+        else if (t.indexOf(q) >= 0) has.push(o);
+      });
+      shown = starts.concat(word, has, opts.filter(function (o) { return o.value === VC_OTHER; }));
+    }
+    active = q && shown.length ? 0 : -1;
+    paint();
+  };
+  const choose = function (o) {
+    close();
+    if (!o) { sync(); return; }
+    if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+    sync();
+    inp.blur();
+  };
+
+  inp.addEventListener("focus", function () { if (!sel.disabled) { inp.select(); filter(""); } });
+  inp.addEventListener("input", function () { filter(inp.value); });
+  inp.addEventListener("blur", function () { setTimeout(function () { close(); sync(); }, 150); });
+  inp.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (list.hidden) { filter(""); return; }
+      active = Math.max(0, Math.min(shown.length - 1, active + (e.key === "ArrowDown" ? 1 : -1)));
+      paint();
+    } else if (e.key === "Enter") {
+      if (!list.hidden) { e.preventDefault(); choose(shown[active >= 0 ? active : 0]); }
+    } else if (e.key === "Escape") { close(); sync(); }
+  });
+  /* mousedown (not click) so the text box keeps focus; the label around it must not re-target the click */
+  list.addEventListener("mousedown", function (e) { e.preventDefault(); });
+  list.addEventListener("click", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    const li = e.target.closest("li[data-i]");
+    if (li) choose(shown[Number(li.dataset.i)]);
+  });
+  /* keep the text box in step when the code refills, enables or sets the <select> */
+  new MutationObserver(sync).observe(sel, { childList: true, attributes: true, attributeFilter: ["disabled"] });
+  sel.addEventListener("change", sync);
+  const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  Object.defineProperty(sel, "value", { configurable: true,
+    get: function () { return d.get.call(this); },
+    set: function (v) { d.set.call(this, v); sync(); } });
+  sync();
+}
+
 function setupVehicleCheck() {
   if (vc_ready) return;
   vc_ready = true;
+  vcCombo(document.getElementById("vcMake"));
+  vcCombo(document.getElementById("vcModel"));
   const typeSel = document.getElementById("vcType");
   const makeSel = document.getElementById("vcMake"), modelSel = document.getElementById("vcModel");
   const yearSel = document.getElementById("vcYear");
