@@ -3233,7 +3233,7 @@ function sendQuoteApi(q, btn) {
 
 
 /* =========================================================
-   COMMON CHASSIS CODES (Valuations tab)
+   COMMON CHASSIS CODES (Market tab)
    The model part of a Japanese chassis number ("NHP10" in NHP10-1234567) for the chosen make /
    model / year, so the officer can compare it with the CR book. [code, first year, last year (0 = still
    made), note]. Common codes only: a model may have other codes (engine, 4WD, special versions).
@@ -3359,7 +3359,7 @@ function vcShowChassis() {
 
 
 /* =========================================================
-   CR BOOK SCAN (Valuations tab)
+   CR BOOK SCAN (Market tab)
    The officer takes a photo of the CR book (vehicle registration certificate). The server reads it with
    Google Drive's free OCR (crScan) and the text is searched here:
      Make  = field 12
@@ -3658,7 +3658,7 @@ function vcCrPick(sel, name) {
 }
 function vcCrChange(el) { el.dispatchEvent(new Event("change", { bubbles: true })); }
 
-/* fill the Valuations form with what was found, then run Check */
+/* fill the Market tab form with what was found, then run Check */
 async function vcCrApply(d) {
   const typeSel = document.getElementById("vcType"), makeSel = document.getElementById("vcMake"), modelSel = document.getElementById("vcModel");
   const gradeSel = document.getElementById("vcGrade"), yearSel = document.getElementById("vcYear");
