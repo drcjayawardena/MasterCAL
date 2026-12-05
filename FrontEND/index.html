@@ -222,18 +222,16 @@
     <button type="button" id="rentalScheduleToggle" class="rentalScheduleToggle">
       SHOW RENTAL SCHEDULE
     </button>
+    <select id="rsMode" class="rsMode" aria-label="Schedule type" hidden>
+      <option value="normal">Normal Rental Schedule</option>
+      <option value="residual">Rental with Residual</option>
+    </select>
   </div>
 
 
   <!-- RENTAL SCHEDULE -->
   <div id="rentalScheduleSection" class="rentalScheduleSection">
-    <div class="rsModeBar">
-      <select id="rsMode" class="rsMode" aria-label="Schedule type">
-        <option value="normal">Normal Rental Schedule</option>
-        <option value="residual">Rental with Residual</option>
-      </select>
-      <span id="rsNote" class="rsNote"></span>
-    </div>
+    <div class="rsModeBar"><span id="rsNote" class="rsNote"></span></div>
     <div class="rentalScheduleTableContainer">
       <table id="rentalScheduleTable">
         <tbody id="rentalScheduleBody"></tbody>

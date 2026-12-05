@@ -1498,6 +1498,7 @@ function showRentalSchedule() {
   if (!section) return;
   section.style.display = "block";
   if (button) button.textContent = "HIDE RENTAL SCHEDULE";
+  const rsSel = document.getElementById("rsMode"); if (rsSel) rsSel.hidden = false;
   loadRentalSchedule();
 }
 
@@ -1508,6 +1509,7 @@ function hideRentalSchedule() {
   if (!section) return;
   section.style.display = "none";
   if (button) button.textContent = "SHOW RENTAL SCHEDULE";
+  const rsSel = document.getElementById("rsMode"); if (rsSel) rsSel.hidden = true;
 }
 
 
@@ -1574,7 +1576,6 @@ function rsRenderResidual(rows, period) {
   /* the remaining column (CAP REC): learn from the sheet's first row what it holds */
   const cap1 = rsNum(first[cCap]), last1 = rsNum(first[cLast]), near = function (x, y) { return Math.abs(x - y) <= Math.max(1, Math.abs(y) * 0.002); };
   const lastKind = near(last1, P - cap1) ? "closing" : near(last1, cap1) ? "capSum" : near(last1, cap1 / P * 100) ? "capPct" : "closing";
-  if (lastKind === "closing" && !near(last1, P - cap1)) head[cLast] = "CLOSING - CAPITAL BALANCE";
   const cells = function (arr, cls) {
     return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + arr.map(function (v) { return '<td>' + escapeHtml(v) + '</td>'; }).join("") + '</tr>';
   };
