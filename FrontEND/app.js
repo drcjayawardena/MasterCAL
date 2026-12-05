@@ -2962,7 +2962,7 @@ function setupVehicleCheck() {
   };
   gradeSel.addEventListener("change", function () { fillYears(); refineYears(); });
   /* common chassis code under the form: any change of make / model / grade / year */
-  document.getElementById("vcForm").addEventListener("change", function () { setTimeout(vcShowChassis, 0); });
+  document.getElementById("vcForm").addEventListener("change", function () { setTimeout(vcShowChassis, 0); vcClearResults(); });
   setupCrScan();
   document.getElementById("vcForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -3037,6 +3037,16 @@ function vcCompanyHtml(c) {
       : '<small>' + label(rows[0]) + '</small>') + '</div>';
 }
 
+/* Any change of type / make / model / grade / year clears the last results (market value, company valuation, ads),
+   so the values of the previous vehicle are never read as this one's. A check still running is ignored when it answers. */
+var vcCheckSeq = 0;
+function vcClearResults() {
+  vcCheckSeq++;
+  vcMedian = { ikman: [], riya: [] };
+  const out = document.getElementById("vcOut");
+  if (out) out.innerHTML = '<p class="vcHint">Select the make, model and year, then tap <b>Check</b> to see a price summary of current ads on ikman.lk and riyasewana.com.</p>';
+}
+
 function runVehicleCheck() {
   const pick = function (id) {
     const v = document.getElementById(id).value;
@@ -3063,9 +3073,11 @@ function runVehicleCheck() {
   vcClipBase = null;
   if (!phone && !helper) try { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { vcClipBase = t; }, function () {}); } catch (e) {}
 
+  const mySeq = ++vcCheckSeq;
   api("checkVehicle", [make, model, year, grade, document.getElementById("vcType").value,
                        vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel"))])
     .then(function (r) {
+      if (mySeq !== vcCheckSeq) return;   /* the form was changed while checking */
       vcPmSetAds(r);
       out.innerHTML = vcCompanyHtml(r.company) + vcPmBoxHtml() + (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
                       vcSiteHtml(r.ikman, "ikman.lk");
@@ -3080,6 +3092,7 @@ function runVehicleCheck() {
     })
     .catch(function (e) {
       if (e.access) { showGate(e.access); return; }
+      if (mySeq !== vcCheckSeq) return;
       out.innerHTML = '<p class="vcErr">' + escapeHtml(e.message || "Unable to check prices. Please try again.") + '</p>';
     })
     .then(function () { btn.disabled = false; btn.textContent = "Check"; });
