@@ -204,7 +204,10 @@ function vcValGuide_(make, model, year) {
   const exact = [], near = [];
   for (let r = 1; r < last; r++) {
     const row = disp[r], m = norm(row[cModel]);
-    if (norm(row[cMake]) !== wMake || !m || String(row[cYear]).trim() !== year) continue;
+    const mk = norm(row[cMake]);
+    /* "MARUTI" in the sheet = "Maruti Suzuki" in the app (all words of the shorter name are in the longer one) */
+    if (!mk || !m || (mk !== wMake && !has(mk.split(" "), wMake) && !has(wMake.split(" "), mk))) continue;
+    if (String(row[cYear]).replace(/\D/g, "") !== year) continue;
     const isExact = m === wModel;
     if (!isExact && !has(m.split(" "), wModel) && !has(wModel.split(" "), m)) continue;
     let value = 0;
