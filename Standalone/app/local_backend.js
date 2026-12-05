@@ -452,7 +452,7 @@
     };
 
     /* ============================================================ dispatch */
-    const UNAVAILABLE = { checkVehicle: 1, vcIkman: 1, vcGradeYears: 1, crScan: 1, sendQuote: 1, syncCopy: 1, login: 1, register: 1 };
+    const UNAVAILABLE = { checkVehicle: 1, vcIkman: 1, vcGradeYears: 1, crScan: 1, vcLorryGuide: 1, sendQuote: 1, syncCopy: 1, login: 1, register: 1 };
     function dispatch(action, args) {
       args = args || [];
       if (UNAVAILABLE[action]) throw new Error("This function is not available in the standalone version.");

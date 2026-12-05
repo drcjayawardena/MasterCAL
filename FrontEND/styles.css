@@ -707,6 +707,29 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
   #twGrid.tw-grid2 > .tw-card:nth-child(4), #bkGrid.tw-grid2 > .tw-card:nth-child(4){ order:4; }
 }
 
+/* Market tab: lorries (Body / Length filters, price guide) */
+.vcForm.lorry{ grid-template-columns:repeat(7,minmax(0,1fr)) auto; }
+.vcForm label[hidden]{ display:none !important; }
+.vcRange{ display:block; margin-top:4px; font-size:13px; color:var(--ink); }
+.vcVal .vcRange b{ display:inline; font-size:14px; color:var(--ink); }
+.vcGuide{ margin:12px 0 0; border:1px solid #cfe3d6; border-radius:10px; background:#fbfdfb; }
+.vcGuide[hidden]{ display:none !important; }
+.vcGuide > summary{ cursor:pointer; padding:10px 12px; font-weight:700; color:var(--brand); }
+.vcGuide .vcGHint{ padding:0 12px 8px; font-size:12.5px; color:var(--muted); }
+.vcGWrap{ overflow-x:auto; padding:0 12px 12px; }
+.vcGTable{ width:100%; border-collapse:collapse; font-size:13px; min-width:640px; }
+.vcGTable th, .vcGTable td{ border-bottom:1px solid #e6ece8; padding:6px 8px; text-align:right; white-space:nowrap; }
+.vcGTable th:first-child, .vcGTable td:first-child{ text-align:left; }
+.vcGTable thead th{ font-size:12px; color:var(--muted); font-weight:700; }
+.vcGTable tbody tr{ cursor:pointer; }
+.vcGTable tbody tr:hover{ background:#eef6f0; }
+.vcGTable td b{ display:block; color:var(--ink); }
+.vcGTable td small{ color:var(--muted); font-size:11.5px; }
+.vcGTable td.few{ opacity:.55; }
+.vcGTable td.none{ color:#b8c2bc; }
+@media (max-width:900px){ .vcForm.lorry{ grid-template-columns:repeat(4,minmax(0,1fr)); } .vcForm.lorry .vcGo{ grid-column:1 / -1; } }
+@media (max-width:560px){ .vcForm.lorry{ grid-template-columns:1fr 1fr; } }
+
 /* Valuations: CR book scan */
 .vcCr{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 12px; }
 .vcCrBtn{ height:38px; padding:0 18px; border:1px solid var(--brand); border-radius:8px; background:#fff; color:var(--brand);

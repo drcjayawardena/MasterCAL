@@ -70,7 +70,7 @@ const VEHICLE_WRITE_ACTIONS = { init:1, saveProductType:1, saveScheduleType:1, a
 
 async function api(action, args) {
 
-  const isCalc = (action !== "init" && action !== "checkVehicle" && action !== "vcIkman" && action !== "vcGradeYears" && action !== "crScan" && action !== "resetRequest" && action !== "sendQuote");   /* show the calculating spinner for calc actions */
+  const isCalc = (action !== "init" && action !== "checkVehicle" && action !== "vcIkman" && action !== "vcGradeYears" && action !== "crScan" && action !== "vcLorryGuide" && action !== "resetRequest" && action !== "sendQuote");   /* show the calculating spinner for calc actions */
   const apiStartedAt = isCalc ? performance.now() : 0;
   if (VEHICLE_WRITE_ACTIONS[action]) {
     calcLastKey = "";                        /* server state changes -> next calcInputs must really run */
@@ -2739,6 +2739,10 @@ function setupVehicleCheck() {
     gradeSel.disabled = !g.length;
   };
   fillGrades();
+  /* lorries: Body / Length (words in the ad title) */
+  vcFill(document.getElementById("vcBody"), VC_LORRY_BODIES.map(vcPair), ["", "Any body"]);
+  vcFill(document.getElementById("vcLength"), VC_LORRY_LENGTHS.map(function (l) { return [l, l + " ft"]; }), ["", "Any length"]);
+  vcLorryToggle();
 
   /* Years ikman.lk has ads for: of the chosen make, and of the chosen model. */
   const ik = { make: null, model: null };
@@ -2764,6 +2768,7 @@ function setupVehicleCheck() {
 
   typeSel.addEventListener("change", function () {
     const type = typeSel.value, my = ++seq;
+    vcLorryToggle();
     ik.make = ik.model = null;
     vcFill(modelSel, [], ["", "Select a make first"]);
     modelSel.disabled = true;
@@ -2905,7 +2910,9 @@ function vcValuation() {
   const n = all.length;
   if (!n) return null;
   const med = n % 2 ? all[(n - 1) / 2] : (all[n / 2 - 1] + all[n / 2]) / 2;
-  return { value: Math.round(med / 10000) * 10000, n: n, parts: parts };
+  /* PRICE RANGE: the middle half of the ad prices (25th to 75th percentile), rounded to Rs 10,000 */
+  const q = function (f) { const x = (n - 1) * f, lo = Math.floor(x), hi = Math.ceil(x); return Math.round((all[lo] + (all[hi] - all[lo]) * (x - lo)) / 10000) * 10000; };
+  return { value: Math.round(med / 10000) * 10000, n: n, parts: parts, lo: n >= 4 ? q(0.25) : 0, hi: n >= 4 ? q(0.75) : 0 };
 }
 function vcShowValuation(out) {
   const old = out.querySelector("#vcValBox"); if (old) old.remove();
@@ -2916,7 +2923,9 @@ function vcShowValuation(out) {
   out.insertAdjacentHTML("afterbegin",
     '<div class="vcVal" id="vcValBox"><div><span>Estimated market value</span><b>' + vcRs(v.value) + '</b></div>' +
     '<small>' + (v.parts.length > 1 ? 'Median of all ' + v.n + ' ad prices (' + from + '), rounded to the nearest Rs 10,000.'
-                                    : 'Median of the ' + v.n + ' ' + v.parts[0][0] + ' ad prices only.') + riyaTip + '</small></div>');
+                                    : 'Median of the ' + v.n + ' ' + v.parts[0][0] + ' ad prices only.') + riyaTip +
+    (v.lo ? '<span class="vcRange">Most ads: <b>' + vcRs(v.lo) + ' – ' + vcRs(v.hi) + '</b> (the middle half of the ad prices)</span>' : '') +
+    '</small></div>');
 }
 
 function vcRs(n) { return n ? "Rs " + Number(n).toLocaleString("en-US") : "-"; }
@@ -2944,8 +2953,11 @@ function runVehicleCheck() {
   vcClipBase = null;
   if (!phone) try { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { vcClipBase = t; }, function () {}); } catch (e) {}
 
+  const lorry = document.getElementById("vcType").value === "Lorry";
+  const kw = lorry && (document.getElementById("vcBody").value || document.getElementById("vcLength").value)
+    ? { body: document.getElementById("vcBody").value, length: document.getElementById("vcLength").value } : null;
   api("checkVehicle", [make, model, year, grade, document.getElementById("vcType").value,
-                       vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel"))])
+                       vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel")), kw])
     .then(function (r) {
       out.innerHTML = (phone ? '' : vcSiteHtml(r.riyasewana, "riyasewana.com")) + vcSiteHtml(r.ikman, "ikman.lk");
       const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
@@ -3359,6 +3371,74 @@ function vcShowChassis() {
 
 
 /* =========================================================
+   LORRIES (Market tab, Vehicle Type = Lorry)
+   Body / Length: only the ads whose title says it (the server matches "14.5", "14 1/2", "14½", "10/5" ...).
+   Lorry price guide: the most advertised lorries on ikman.lk with the median asking price and the middle half of
+   the prices in year bands (the server builds it from ikman once a day). Tap a lorry to check its current ads.
+========================================================= */
+const VC_LORRY_BODIES = ["Freezer", "Closed / Box", "Open", "Tipper", "Crew cab / Dual purpose"];
+const VC_LORRY_LENGTHS = ["8", "9.5", "10.5", "12.5", "14.5", "16.5", "17.5", "19.5", "20", "22", "24"];
+var vcGuideData = null, vcGuideBusy = false;
+
+function vcLorryToggle() {
+  const on = document.getElementById("vcType").value === "Lorry";
+  document.getElementById("vcForm").classList.toggle("lorry", on);
+  document.querySelectorAll("#vcForm .vcLorry").forEach(function (l) {
+    l.hidden = !on;
+    if (!on) l.querySelector("select").value = "";
+  });
+  vcGuideShow(on);
+}
+function vcMn(v) { return (v / 1e6).toFixed(v >= 1e7 ? 1 : 2) + "M"; }
+
+function vcGuideShow(on) {
+  const box = document.getElementById("vcGuide");
+  if (!box) return;
+  box.hidden = !on;
+  if (!on || vcGuideBusy) return;
+  if (vcGuideData) { if (!box.firstChild) vcGuideRender(); return; }
+  vcGuideBusy = true;
+  box.innerHTML = '<div class="vcGHint" style="padding:10px 12px">🚚 Loading the lorry price guide from ikman.lk… (the first time each day it can take up to a minute)</div>';
+  api("vcLorryGuide", [])
+    .then(function (g) { vcGuideData = g; vcGuideRender(); },
+          function (e) {
+            if (e && e.access) { showGate(e.access); return; }
+            box.innerHTML = '<div class="vcGHint" style="padding:10px 12px">Lorry price guide: ' + escapeHtml((e && e.message) || "could not be loaded") + '</div>';
+          })
+    .then(function () { vcGuideBusy = false; });
+}
+
+function vcGuideRender() {
+  const box = document.getElementById("vcGuide"), g = vcGuideData;
+  if (!box) return;
+  if (!g || !g.rows || !g.rows.length) { box.innerHTML = '<div class="vcGHint" style="padding:10px 12px">The lorry price guide could not be read from ikman.lk right now.</div>'; return; }
+  const cell = function (c) {
+    if (!c) return '<td class="none">–</td>';
+    const few = c.n < 3;
+    return '<td class="' + (few ? "few" : "") + '" title="' + c.n + ' ad prices read (' + c.total + ' ads on ikman.lk)"><b>Rs ' + vcMn(c.med) + '</b><small>' +
+      (few ? c.n + (c.n > 1 ? " ads" : " ad") : vcMn(c.q1).replace("M", "") + " – " + vcMn(c.q3) + " · " + c.total + " ads") + '</small></td>';
+  };
+  box.innerHTML = '<details open><summary>🚚 Lorry price guide (ikman.lk asking prices)</summary>' +
+    '<div class="vcGHint">Median asking price by year of manufacture. Small text: the middle half of the ad prices and the number of ads. ' +
+    'Faded: fewer than 3 ads. Tap a lorry to check its current ads (use Body / Length above to narrow them). Updated ' + escapeHtml(new Date(g.at).toLocaleString()) + '.</div>' +
+    '<div class="vcGWrap"><table class="vcGTable"><thead><tr><th>Lorry</th>' +
+    g.bands.map(function (b) { return '<th>' + escapeHtml(b) + '</th>'; }).join("") + '</tr></thead><tbody>' +
+    g.rows.map(function (r, i) {
+      return '<tr data-i="' + i + '"><td><b>' + escapeHtml(r.brand + " " + r.model) + '</b><small>' + r.ads + ' ads</small></td>' + r.cells.map(cell).join("") + '</tr>';
+    }).join("") + '</tbody></table></div></details>';
+  box.querySelectorAll("tbody tr").forEach(function (tr) {
+    tr.addEventListener("click", function () {
+      const r = g.rows[Number(tr.dataset.i)];
+      vcCrApply({ type: "Lorry", make: r.brand, model: r.model, grade: "", yom: "" }).then(function () {
+        const out = document.getElementById("vcOut");
+        if (out && out.scrollIntoView) out.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+  });
+}
+
+
+/* =========================================================
    CR BOOK SCAN (Market tab)
    The officer takes a photo of the CR book (vehicle registration certificate). The server reads it with
    Google Drive's free OCR (crScan) and the text is searched here:
@@ -3663,7 +3743,7 @@ async function vcCrApply(d) {
   const typeSel = document.getElementById("vcType"), makeSel = document.getElementById("vcMake"), modelSel = document.getElementById("vcModel");
   const gradeSel = document.getElementById("vcGrade"), yearSel = document.getElementById("vcYear");
   /* ikman.lk lists some models under another type than ours (Tata Ace: Lorries): our type first, then the others */
-  const first = vcTypeFor(d.make, d.model);
+  const first = d.type || vcTypeFor(d.make, d.model);
   const types = [first].concat(VC_VEHICLE_TYPES.filter(function (t) { return t !== first; }));
   let found = false;
   for (let i = 0; i < types.length && !found; i++) {
