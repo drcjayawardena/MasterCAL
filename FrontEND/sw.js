@@ -12,7 +12,7 @@
  * pick up the new version.
  ******************************************************/
 
-const CACHE_VERSION = "mastercal-v172";
+const CACHE_VERSION = "mastercal-v173";
 
 const SHELL = [
   "./",
@@ -70,16 +70,23 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
+  /* The Standalone app (/MasterCAL/standalone/) has its own service worker: never answer for it here
+     (this worker's scope covers that folder too, and its offline fallback would open the OLD MasterCAL page
+     inside the Standalone app). */
+  if (url.pathname.indexOf("/standalone/") !== -1 || /\/standalone$/.test(url.pathname)) return;
+
   /* Only GET requests are cacheable. */
   if (event.request.method !== "GET") return;
 
   /* Shell: cache-first, fall back to network, then index for navigations. */
   event.respondWith(
     /* ignoreSearch: index.html loads "app.js?v=NN" but the shell is stored as "app.js" */
-    caches.match(event.request, { ignoreSearch: true }).then(function (cached) {
-      if (cached) return cached;
-      return fetch(event.request).catch(function () {
-        return caches.match("./index.html");
+    caches.open(CACHE_VERSION).then(function (cache) {   /* only this app's own cache (not the Standalone app's) */
+      return cache.match(event.request, { ignoreSearch: true }).then(function (cached) {
+        if (cached) return cached;
+        return fetch(event.request).catch(function () {
+          return event.request.mode === "navigate" ? cache.match("./index.html") : Response.error();
+        });
       });
     })
   );
