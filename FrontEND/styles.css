@@ -711,6 +711,13 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcRange{ display:block; margin-top:4px; font-size:13px; color:var(--ink); }
 .vcVal .vcRange b{ display:inline; font-size:14px; color:var(--ink); }
 
+/* Market tab: riyasewana helper setup steps */
+.vcRiyaSetup{ margin-top:14px; border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:13.5px; }
+.vcRiyaSetup summary{ cursor:pointer; font-weight:700; color:var(--brand); }
+.vcRiyaSetup ol{ margin:4px 0 8px 18px; padding:0; }
+.vcRiyaSetup li{ margin:3px 0; }
+.vcRiyaSetup p{ margin:8px 0 2px; }
+
 /* Valuations: CR book scan */
 .vcCr{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 12px; }
 .vcCrBtn{ height:38px; padding:0 18px; border:1px solid var(--brand); border-radius:8px; background:#fff; color:var(--brand);

@@ -12,7 +12,7 @@
  * pick up the new version.
  ******************************************************/
 
-const CACHE_VERSION = "mastercal-v177";
+const CACHE_VERSION = "mastercal-v178";
 
 const SHELL = [
   "./",
@@ -74,6 +74,9 @@ self.addEventListener("fetch", function (event) {
      (this worker's scope covers that folder too, and its offline fallback would open the OLD MasterCAL page
      inside the Standalone app). */
   if (url.pathname.indexOf("/standalone/") !== -1 || /\/standalone$/.test(url.pathname)) return;
+
+  /* the riyasewana helper script: always from the network (Tampermonkey installs / updates it from here) */
+  if (/\.user\.js$/.test(url.pathname)) return;
 
   /* Only GET requests are cacheable. */
   if (event.request.method !== "GET") return;

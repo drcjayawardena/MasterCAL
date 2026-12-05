@@ -2940,23 +2940,27 @@ function runVehicleCheck() {
 
   btn.disabled = true;
   btn.textContent = "Checking…";
-  /* phone: ikman.lk only (riyasewana needs the whole page copied, which a phone can't do easily) */
-  const phone = isPhone();
-  out.innerHTML = '<p class="vcHint">Checking ikman.lk' + (phone ? '' : ' and riyasewana.com') + '…</p>';
+  /* phone: ikman.lk only (riyasewana needs the whole page copied, which a phone can't do easily),
+     unless the riyasewana helper script is installed: then riyasewana is read automatically on any device */
+  const phone = isPhone(), helper = vcRiyaHelper(), riyaOn = !phone || !!helper;
+  out.innerHTML = '<p class="vcHint">Checking ikman.lk' + (riyaOn ? ' and riyasewana.com' : '') + '…</p>';
   vcMedian = { ikman: [], riya: [] };
   /* remember what is on the clipboard now: only a NEWER copy (from riyasewana) is picked up automatically */
   vcClipBase = null;
-  if (!phone) try { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { vcClipBase = t; }, function () {}); } catch (e) {}
+  if (!phone && !helper) try { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { vcClipBase = t; }, function () {}); } catch (e) {}
 
   api("checkVehicle", [make, model, year, grade, document.getElementById("vcType").value,
                        vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel"))])
     .then(function (r) {
-      out.innerHTML = (phone ? '' : vcSiteHtml(r.riyasewana, "riyasewana.com")) + vcSiteHtml(r.ikman, "ikman.lk");
+      out.innerHTML = (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
+                      vcSiteHtml(r.ikman, "ikman.lk") + (helper ? '' : vcRiyaSetupHtml());
       const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
       vcMedian.ikman = prices(r.ikman);
-      vcMedian.riya = phone ? [] : prices(r.riyasewana);      /* normally empty: our server cannot read riyasewana */
+      vcMedian.riya = riyaOn ? prices(r.riyasewana) : [];      /* normally empty: our server cannot read riyasewana */
       vcBindPaste(out);
       vcShowValuation(out);
+      if (helper && r.riyasewana && r.riyasewana.blocked && r.riyasewana.searchUrl)
+        vcRiyaAuto(out, r.riyasewana.searchUrl, model, year, grade);
     })
     .catch(function (e) {
       if (e.access) { showGate(e.access); return; }
@@ -3035,6 +3039,129 @@ function vcSiteHtml(r, name) {
       '<span class="vcMeta">' + escapeHtml([a.details, a.location, a.when].filter(Boolean).join(" · ")) + '</span></li>';
   }).join("") + '</ul></section>';
   return h;
+}
+
+
+/* =========================================================
+   RIYASEWANA HELPER (userscript riyasewana.user.js)
+   riyasewana.com refuses our server, but it opens in the officer's own browser. With the free Tampermonkey extension
+   (the "Userscripts" app on an iPhone) and our small script installed ONCE, the Market tab asks that script to load
+   the same riyasewana search (make / model / year) in this browser and reads the prices here: no copying, no button,
+   on phones and computers. The script marks the page (data-mc-riya) so the app knows it is there.
+========================================================= */
+const VC_RIYA_US_URL = "https://drcjayawardena.github.io/MasterCAL/riyasewana.user.js";
+function vcRiyaHelper() { return document.documentElement.getAttribute("data-mc-riya") || ""; }
+
+var vcRiyaSeq = 0;
+function vcRiyaGet(url) {
+  return new Promise(function (res, rej) {
+    const id = "r" + (++vcRiyaSeq) + "_" + Date.now();
+    const timer = setTimeout(function () { window.removeEventListener("message", on); rej(new Error("riyasewana.com did not answer in time.")); }, 35000);
+    function on(e) {
+      if (e.origin !== location.origin || !e.data || e.data.mcRiyaUS !== "res" || e.data.id !== id) return;
+      clearTimeout(timer);
+      window.removeEventListener("message", on);
+      res(e.data);
+    }
+    window.addEventListener("message", on);
+    window.postMessage({ mcRiyaUS: "get", id: id, url: url }, location.origin);
+  });
+}
+
+/* the same reading rules as the server (VehicleCheck.gs vcRiyasewana_): each /buy/ ad link, its title, and the first
+   "Rs." price and year in the card after it. null = not a results page (a robot check). */
+function vcRiyaText(h) {
+  return String(h || "").replace(/<script\b[\s\S]*?<\/script\s*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\s*>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;|&#34;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(Number(n)); })
+    .replace(/\s+/g, " ").trim();
+}
+function vcRiyaParse(html, model, year, grade) {
+  html = String(html || "");
+  const cut = html.search(/Price Trend in Sri Lanka/i);   /* monthly averages at the bottom, not ads */
+  if (cut > 0) html = html.slice(0, cut);
+  const links = [], re = /<a\b([^>]*\bhref\s*=\s*["']([^"']*\/buy\/[^"'#]*)[^"']*["'][^>]*)>([\s\S]*?)<\/a\s*>/gi;
+  let m;
+  while ((m = re.exec(html)) && links.length < 400) links.push({ start: m.index, end: re.lastIndex, attrs: m[1], href: m[2], body: m[3] });
+  if (!links.length) return /Attention Required|cf-browser-verification|challenge-platform|Just a moment|captcha/i.test(html) ? null : [];
+  const words = String(model || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const g = String(grade || "").toLowerCase().replace(/[^a-z0-9+]+/g, " ").trim();
+  const byUrl = {}, order = [];
+  links.forEach(function (a, i) {
+    const url = /^https?:\/\//i.test(a.href) ? a.href : "https://riyasewana.com" + (a.href.charAt(0) === "/" ? "" : "/") + a.href;
+    const t = a.attrs.match(/\btitle\s*=\s*(["'])(.*?)\1/i);
+    const next = links[i + 1];
+    const text = vcRiyaText(html.slice(a.start, Math.min(html.length, a.end + 2200, next ? next.start : html.length)));
+    const o = byUrl[url] || (byUrl[url] = (order.push(url), { url: url, title: "", price: "", priceValue: 0, year: "", km: "" }));
+    if (!o.title) o.title = vcRiyaText(t ? t[2] : a.body);
+    if (!o.priceValue) {
+      const pm = text.match(/Rs\.?\s*[\d,]{5,}/i);
+      if (pm) { o.price = pm[0].replace(/\s+/g, " "); o.priceValue = Number(pm[0].replace(/\D/g, "")); }
+    }
+    if (!o.year) { const y = text.match(/\b(?:19|20)\d{2}\b/); if (y) o.year = y[0]; }
+    if (!o.km) { const k = text.match(/[\d,.]+\s*km\b/i); if (k) o.km = k[0]; }
+  });
+  return order.map(function (u) { return byUrl[u]; }).filter(function (a) {
+    const t = " " + a.title.toLowerCase().replace(/[^a-z0-9+]+/g, " ") + " ";
+    if (!a.title || !words.every(function (w) { return t.indexOf(w) >= 0; })) return false;
+    if (g && t.indexOf(" " + g + " ") < 0) return false;
+    if (year && a.year && a.year !== String(year)) return false;
+    return a.priceValue >= 100000 && a.priceValue <= 2e9;
+  }).map(function (a) { a.details = a.km || a.year; return a; });
+}
+function vcRiyaSummary(ads) {
+  const p = ads.map(function (a) { return a.priceValue; }).sort(function (a, b) { return a - b; }), n = p.length;
+  return { count: ads.length, min: n ? p[0] : 0, max: n ? p[n - 1] : 0,
+           median: n ? (n % 2 ? p[(n - 1) / 2] : Math.round((p[n / 2 - 1] + p[n / 2]) / 2)) : 0 };
+}
+
+function vcRiyaAuto(out, url, model, year, grade) {
+  const box = out.querySelector("#vcRiyaSec");
+  if (!box) return;
+  const manual = box.innerHTML;     /* the open-search / copy-paste helper, kept for when the automatic read fails */
+  box.innerHTML = '<section class="vcSite"><div class="vcSiteHead"><h3>riyasewana.com</h3></div>' +
+                  '<p class="vcHint">Reading riyasewana.com in this browser…</p></section>';
+  const fail = function (msg) {
+    if (!box.isConnected) return;
+    box.innerHTML = manual.replace('<section class="vcSite">', '<section class="vcSite"><p class="vcErr">' + escapeHtml(msg) + '</p>');
+    vcBindPaste(out);
+  };
+  vcRiyaGet(url).then(function (d) {
+    if (!box.isConnected) return;           /* a newer Check replaced this one */
+    if (d.status !== 200) {
+      fail(d.status === 403 || d.status === 503
+        ? "riyasewana.com asked this browser for a robot check. Open the riyasewana search below once, then press Check again."
+        : "Could not read riyasewana.com automatically (" + (d.error || "HTTP " + d.status) + ").");
+      return;
+    }
+    const ads = vcRiyaParse(d.text, model, year, grade);
+    if (!ads) { fail("riyasewana.com asked this browser for a robot check. Open the riyasewana search below once, then press Check again."); return; }
+    box.innerHTML = vcSiteHtml({ searchUrl: url, ads: ads, summary: vcRiyaSummary(ads), why: ads.length ? "" : "read automatically from riyasewana.com" }, "riyasewana.com");
+    vcMedian.riya = ads.map(function (a) { return a.priceValue; });
+    vcShowValuation(out);
+  }, function (e) { fail(e.message); });
+}
+
+/* one-time setup steps, shown under the results while the helper is not installed */
+function vcRiyaSetupHtml() {
+  const link = '<a href="' + VC_RIYA_US_URL + '" target="_blank" rel="noopener"><b>Install the MasterCAL riyasewana script</b></a>';
+  return '<details class="vcRiyaSetup"><summary>📲 Get riyasewana.com prices automatically (one-time setup on each device)</summary>' +
+    '<p><b>Computer (Chrome or Edge)</b></p><ol>' +
+    '<li>Install the free <b>Tampermonkey</b> extension (Chrome Web Store or Edge Add-ons).</li>' +
+    '<li>Chrome only: open <b>chrome://extensions</b> → Tampermonkey → <b>Details</b> → turn on <b>Allow User Scripts</b>.</li>' +
+    '<li>Click ' + link + ' → <b>Install</b>.</li>' +
+    '<li>Reload MasterCAL and press <b>Check</b>.</li></ol>' +
+    '<p><b>Android phone</b> (Chrome on Android cannot use it: use <b>Firefox</b>)</p><ol>' +
+    '<li>Install the <b>Firefox</b> app → menu ⋮ → <b>Extensions</b> → <b>Tampermonkey</b> → Add.</li>' +
+    '<li>Open MasterCAL in Firefox: drcjayawardena.github.io/MasterCAL/standalone/</li>' +
+    '<li>Tap ' + link + ' → <b>Install</b>, then reload MasterCAL.</li></ol>' +
+    '<p><b>iPhone</b></p><ol>' +
+    '<li>Install the free <b>Userscripts</b> app (App Store).</li>' +
+    '<li>Settings → Apps → Safari → Extensions → <b>Userscripts</b> → turn on, allow it on <b>All Websites</b>.</li>' +
+    '<li>In Safari tap ' + link + ' → Userscripts icon (puzzle 🧩 in the address bar) → <b>Install</b>, then reload MasterCAL.</li></ol>' +
+    '<p class="vcHint">It works in MasterCAL opened from the GitHub link (drcjayawardena.github.io/MasterCAL/standalone/), not from the Google (script.google.com) link.</p>' +
+    '</details>';
 }
 
 
