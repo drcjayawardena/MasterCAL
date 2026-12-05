@@ -2538,7 +2538,7 @@ const VC_MODEL_TYPES = {
   "Volkswagen": { "Tiguan": "SUV / Jeep", "Transporter": "Van / MPV" },
   "Volvo": { "XC40": "SUV / Jeep", "XC60": "SUV / Jeep", "XC90": "SUV / Jeep" },
   "Daihatsu": { "Hijet": "Van / MPV", "Rocky": "SUV / Jeep", "Terios": "SUV / Jeep" },
-  "Tata": { "LPT 709": "Lorry", "Ace": "Cab / Pickup", "Super Ace": "Cab / Pickup", "Xenon": "Cab / Pickup" },
+  "Tata": { "LPT 709": "Lorry", "Ace": "Lorry", "Super Ace": "Cab / Pickup", "Xenon": "Cab / Pickup" },
   "Mahindra": { "Bolero": "SUV / Jeep", "KUV100": "SUV / Jeep", "Maxximo": "Cab / Pickup", "Scorpio": "SUV / Jeep", "XUV500": "SUV / Jeep" },
   "Bajaj": { "RE Three Wheeler": "Three Wheeler", "Catak": "Motorcycle", "Discover": "Motorcycle", "Platina": "Motorcycle", "Pulsar": "Motorcycle", "CT 100": "Motorcycle" },
   "TVS": { "King Three Wheeler": "Three Wheeler", "Apache": "Motorcycle", "Metro": "Motorcycle", "Ntorq": "Motorcycle", "Scooty Pep": "Motorcycle" },
@@ -3510,6 +3510,21 @@ function vcCrPlain(w) {
   const v = vcCrPlain1(w);
   return v.split(" ").some(function (x) { return VC_CR_COUNTRIES.test(x); }) ? "" : v;
 }
+/* the Model box when it says more than the model: "ACE EX" for Ace (the model name and up to two short words after it;
+   the next column's words such as DUAL PURPOSE are left out). "" when it says only the model. */
+function vcCrModelText(model, text) {
+  const words = String(text || "").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean), mw = model.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  for (let i = 0; i + mw.length <= words.length; i++) {
+    if (words.slice(i, i + mw.length).join("") !== mw.join("")) continue;
+    const extra = [];
+    for (let k = i + mw.length; k < words.length && extra.length < 2; k++) {
+      if (words[k].length > 4 || /^(DUAL|CAB|VAN|CAR|BUS|JEEP|LORRY|SUV|CC|KG)$/.test(words[k]) || /^\d+$/.test(words[k])) break;
+      extra.push(words[k]);
+    }
+    return extra.length ? model + " " + extra.join(" ") : "";
+  }
+  return "";
+}
 function vcCrPlain1(w) {
   if (/[A-Za-z]{3,}/.test(w.same) && /^[A-Za-z][A-Za-z0-9 \-]*$/.test(w.same)) return w.same;
   const line = w.next[0] || "", words = line.split(" ").filter(function (x) { return /^[A-Za-z][A-Za-z0-9\-]+$/.test(x); });
@@ -3535,7 +3550,13 @@ function vcCrParse(text) {
     if (!w) return null;
     const a = vcCrNumbers(w.same, true), b = vcCrNumbers(w.next.join(" "));
     if (a.length) return a[0];
-    if (!b.length) return null;
+    if (!b.length) {   /* no dash (VIN "MAT445224CZR57398", engine "275IDI05GXYSD1246"): a long letters + digits word */
+      const words = [w.same].concat(w.next).join(" ").toUpperCase().split(/\s+/)
+        .filter(function (x) { return x.length >= 8 && /^[A-Z0-9]+$/.test(x) && /[A-Z]/.test(x) && /\d/.test(x); });
+      if (!words.length) return null;
+      const x = w.side === "right" && words.length > 1 ? words[words.length - 1] : words[0];
+      return { full: x, code: "" };
+    }
     return w.side === "right" ? b[b.length - 1] : b[0];
   };
   let chassis = fromWin(wCh), engine = fromWin(wEn);
@@ -3584,7 +3605,8 @@ function vcCrParse(text) {
     grade = g || "";
     if (grade) how.grade = "chassis / engine code";
   }
-  return { make: make, model: model, grade: grade, yom: yom, chassis: chassis ? chassis.full : "", engine: engine ? engine.full : "",
+  const crModel = wModel && model ? vcCrModelText(model, [wModel.same].concat(wModel.next).join(" ")) : "";
+  return { make: make, model: model, grade: grade, yom: yom, crModel: crModel, chassis: chassis ? chassis.full : "", engine: engine ? engine.full : "",
            how: how };
 }
 
@@ -3640,16 +3662,29 @@ function vcCrChange(el) { el.dispatchEvent(new Event("change", { bubbles: true }
 async function vcCrApply(d) {
   const typeSel = document.getElementById("vcType"), makeSel = document.getElementById("vcMake"), modelSel = document.getElementById("vcModel");
   const gradeSel = document.getElementById("vcGrade"), yearSel = document.getElementById("vcYear");
-  typeSel.value = vcTypeFor(d.make, d.model);
-  vcCrChange(typeSel);
-  await vcCrWait(makeSel);
-  if (!vcCrPick(makeSel, d.make)) { makeSel.value = VC_OTHER; vcCrChange(makeSel); document.getElementById("vcMakeOther").value = d.make; }
-  else vcCrChange(makeSel);
-  await vcCrWait(modelSel);
-  if (d.model) {
-    if (!vcCrPick(modelSel, d.model)) { modelSel.value = VC_OTHER; vcCrChange(modelSel); document.getElementById("vcModelOther").value = d.model; }
-    else vcCrChange(modelSel);
+  /* ikman.lk lists some models under another type than ours (Tata Ace: Lorries): our type first, then the others */
+  const first = vcTypeFor(d.make, d.model);
+  const types = [first].concat(VC_VEHICLE_TYPES.filter(function (t) { return t !== first; }));
+  let found = false;
+  for (let i = 0; i < types.length && !found; i++) {
+    typeSel.value = types[i];
+    vcCrChange(typeSel);
+    await vcCrWait(makeSel);
+    if (!vcCrPick(makeSel, d.make)) continue;
+    vcCrChange(makeSel);
+    await vcCrWait(modelSel);
+    found = !d.model || vcCrPick(modelSel, d.model);
   }
+  if (!found) {   /* not on ikman under any type: our type, and the names typed in */
+    typeSel.value = first;
+    vcCrChange(typeSel);
+    await vcCrWait(makeSel);
+    if (!vcCrPick(makeSel, d.make)) { makeSel.value = VC_OTHER; vcCrChange(makeSel); document.getElementById("vcMakeOther").value = d.make; }
+    else vcCrChange(makeSel);
+    await vcCrWait(modelSel);
+    if (d.model && !vcCrPick(modelSel, d.model)) { modelSel.value = VC_OTHER; vcCrChange(modelSel); document.getElementById("vcModelOther").value = d.model; }
+    else if (d.model) vcCrChange(modelSel);
+  } else if (d.model) vcCrChange(modelSel);
   if (d.grade && !gradeSel.disabled && vcCrPick(gradeSel, d.grade)) vcCrChange(gradeSel);
   await new Promise(function (r) { setTimeout(r, 400); });
   await vcCrWait(yearSel, 15000);
@@ -3684,7 +3719,7 @@ function setupCrScan() {
           return '<span class="vcCrF">' + name + ': <b>' + (v ? escapeHtml(v) : "–") + '</b>' +
                  (v && how ? ' <small>(' + escapeHtml(how) + ')</small>' : (!v && none ? ' <small>(' + none + ')</small>' : "")) + '</span>';
         };
-        const head = fld("Make", d.make, d.how.make, "not found") + fld("Model", d.model, d.how.model, "not found") +
+        const head = fld("Make", d.make, d.how.make, "not found") + fld("Model", d.model, d.how.model + (d.crModel ? '; CR says "' + d.crModel + '"' : ""), "not found") +
                      fld("Grade", d.grade, d.how.grade, "not in the CR") + fld("YOM", d.yom, "", "not found") +
                      (d.chassis ? fld("Chassis", d.chassis) : "") + (d.engine ? fld("Engine", d.engine) : "");
         const raw = '<details><summary>Scanned text</summary><pre>' + escapeHtml(text || "(no text was found)") + '</pre></details>';
