@@ -1549,10 +1549,10 @@ function rsRender() {
   else rsRenderNormal(rsLast.rows, rsLast.period);
 }
 
-function rsRenderResidual(rows, period) {
-  const body = document.getElementById("rentalScheduleBody"), note = document.getElementById("rsNote");
-  if (!body) return;
-  const say = function (t, warn) { if (note) { note.textContent = t; note.className = "rsNote" + (warn ? " warn" : ""); } };
+/* The Rental with Residual schedule as numbers (used by the schedule table and by EARLY SETTLEMENT).
+   rows = the sheet's normal schedule (heading row + months); the card figures are read from the screen.
+   Returns { error } or { n, months: [{ m, open, pay, capital, interest, close }], P0, paid, R, RV, fits, ... }. */
+function rsResidualData(rows, period) {
   const n = Math.min(Number(period) || 0, Array.isArray(rows) ? rows.length - 1 : 0);
   const first = rows && rows[1] || [];
   /* the sheet's columns, found by their headings (4W: RENTAL NO | OPENING | CAPITAL PAYMENT | MONTHLY INTEREST |
@@ -1564,18 +1564,40 @@ function rsRenderResidual(rows, period) {
   const cCap = at(/CAPITAL PAYMENT|^CAPITAL$/, 3);
   const cLast = [1, 2, 3, 4, 5].filter(function (c) { return [cOpen, cInt, cPay, cCap].indexOf(c) < 0; })[0] || 5;
   const P = rsNum(first[cOpen]), i1 = rsNum(first[cInt]);
-  const R = rsNum(document.getElementById("lastMonthRental").textContent);
-  const RV = rsNum(document.getElementById("bulkAmount").textContent);
-  const cardTotal = rsNum(document.getElementById("lastMonthTotalPaid").textContent);
-  if (!n || !P || !R || !RV || !i1) {
-    body.innerHTML = "";
-    say("No residual figures for this facility (the Rental with Residual card is empty).", true);
-    return;
-  }
+  const num = function (id) { const e = document.getElementById(id); return e ? rsNum(e.textContent) : 0; };
+  const R = num("lastMonthRental"), RV = num("bulkAmount"), cardTotal = num("lastMonthTotalPaid");
+  if (!n || !P || !R || !RV || !i1) return { error: "No residual figures for this facility (the Rental with Residual card is empty)." };
   const r = i1 / P;   /* monthly interest rate of the sheet's schedule */
+  /* The card's figures: the Residual Rental for months 1 … n-1 and the Residual Value as the LAST rental (month n),
+     so Total Paid = Residual Rental x (n-1) + Residual Value. The sheet lends a little more in this case (its two
+     "Total Paid - Total Interest" differ); that difference is added to the opening balance. */
+  const resInt = num("lastMonthInterest"), normPaid = num("totalPaid"), normInt = num("totalInterest");
+  const extra = cardTotal && resInt && normPaid && normInt ? (cardTotal - resInt) - (normPaid - normInt) : 0;
+  const P0 = P + (Math.abs(extra) < P * 0.05 ? extra : 0);
+  const months = [];
+  let open = P0, paid = 0, lastInt = 0;
+  for (let m = 1; m <= n; m++) {
+    let interest = open * r, pay = R, capital = R - interest, close = open - capital;
+    if (m === n) { lastInt = interest; pay = RV; capital = open; interest = RV - open; close = 0; }   /* the residual value clears the loan */
+    months.push({ m: m, open: open, pay: pay, capital: capital, interest: interest, close: close });
+    paid += pay; open = close;
+  }
+  /* the last month's interest should be about one month's interest: if not, these figures do not fit together */
+  const fits = Math.abs(months[n - 1].interest - lastInt) <= Math.max(2000, RV * 0.01) && !(cardTotal && Math.abs(paid - cardTotal) > 1);
+  return { n: n, months: months, P0: P0, paid: paid, R: R, RV: RV, fits: fits, head: head, first: first,
+           cols: { open: cOpen, interest: cInt, pay: cPay, capital: cCap, last: cLast } };
+}
+
+function rsRenderResidual(rows, period) {
+  const body = document.getElementById("rentalScheduleBody"), note = document.getElementById("rsNote");
+  if (!body) return;
+  const say = function (t, warn) { if (note) { note.textContent = t; note.className = "rsNote" + (warn ? " warn" : ""); } };
+  const d = rsResidualData(rows, period);
+  if (d.error) { body.innerHTML = ""; say(d.error, true); return; }
+  const C = d.cols, head = d.head;
   /* CAP REC = CAPITAL PAYMENT / MONTHLY FIXED INSTALLMENT, written the way the sheet writes it in its first row
      ("26.24%", "26.24" or "0.26") */
-  const capRecSample = String(first[cLast] == null ? "" : first[cLast]).trim();
+  const capRecSample = String(d.first[C.last] == null ? "" : d.first[C.last]).trim();
   const capRecDec = (capRecSample.split(".")[1] || "").replace(/\D/g, "").length || 2;
   const capRec = function (capital, pay) {
     if (!pay) return "";
@@ -1586,35 +1608,29 @@ function rsRenderResidual(rows, period) {
   const cells = function (arr, cls) {
     return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + arr.map(function (v) { return '<td>' + escapeHtml(v) + '</td>'; }).join("") + '</tr>';
   };
-  const line = function (no, open, pay, capital, interest, close, capSum) {
+  const line = function (no, open, pay, capital, interest, last) {
     const o = [String(no), "", "", "", "", ""];
-    o[cOpen] = open; o[cPay] = pay; o[cCap] = capital; o[cInt] = interest;
-    o[cLast] = capSum;   /* the CAP REC text */
+    o[C.open] = open; o[C.pay] = pay; o[C.capital] = capital; o[C.interest] = interest; o[C.last] = last;
     return o;
   };
-  let h = cells(head.length === 6 ? head : ["RENTAL NO", "OPENING - CAPITAL BALANCE", "CAPITAL PAYMENT", "MONTHLY INTEREST", "MONTHLY FIXED INSTALLMENT", "CLOSING - CAPITAL BALANCE"]);
-  /* The card's figures: the Residual Rental for months 1 … n-1 and the Residual Value as the LAST rental (month n),
-     so Total Paid = Residual Rental x (n-1) + Residual Value. The sheet lends a little more in this case (its two
-     "Total Paid - Total Interest" differ); that difference is added to the opening balance. */
-  const num = function (id) { const e = document.getElementById(id); return e ? rsNum(e.textContent) : 0; };
-  const resInt = num("lastMonthInterest"), normPaid = num("totalPaid"), normInt = num("totalInterest");
-  const extra = cardTotal && resInt && normPaid && normInt ? (cardTotal - resInt) - (normPaid - normInt) : 0;
-  const P0 = P + (Math.abs(extra) < P * 0.05 ? extra : 0);
-  let open = P0, paid = 0, lastInt = 0;
-  for (let m = 1; m <= n; m++) {
-    let interest = open * r, pay = R, capital = R - interest, close = open - capital;
-    if (m === n) { lastInt = interest; pay = RV; capital = open; interest = RV - open; close = 0; }   /* the residual value clears the loan */
-    h += cells(line(m, rsMoney(open), rsMoney(pay), rsMoney(capital), rsMoney(interest), rsMoney(close), capRec(capital, pay)), m === n ? "rsResidual" : "");
-    paid += pay; open = close;
-  }
-  h += cells(line("Total", "", rsMoney(paid), rsMoney(P0), rsMoney(paid - P0), "", ""), "rsTotal");
+  let h = cells(head.length === 6 ? head : ["RENTAL NO", "OPENING - CAPITAL BALANCE", "CAPITAL PAYMENT", "MONTHLY INTEREST", "MONTHLY FIXED INSTALLMENT", "CAP REC"]);
+  d.months.forEach(function (x) {
+    h += cells(line(x.m, rsMoney(x.open), rsMoney(x.pay), rsMoney(x.capital), rsMoney(x.interest), capRec(x.capital, x.pay)), x.m === d.n ? "rsResidual" : "");
+  });
+  h += cells(line("Total", "", rsMoney(d.paid), rsMoney(d.P0), rsMoney(d.paid - d.P0), ""), "rsTotal");
   body.innerHTML = h;
-  /* the last month's interest should be about one month's interest: if not, these figures do not fit together */
-  const lastRow = body.querySelectorAll("tr.rsResidual td")[cInt];
-  const lastIntShown = lastRow ? rsNum(lastRow.textContent) : 0;
-  if (Math.abs(lastIntShown - lastInt) > Math.max(2000, RV * 0.01) || (cardTotal && Math.abs(paid - cardTotal) > 1))
-    say("Check: these figures do not fit the Rental with Residual card exactly (e.g. bullet payments are not in this schedule).", true);
-  else say((n - 1) + " rentals of " + rsMoney(R) + ", then the last rental = Residual Value " + rsMoney(RV) + ".");
+  if (!d.fits) say("Check: these figures do not fit the Rental with Residual card exactly (e.g. bullet payments are not in this schedule).", true);
+  else say((d.n - 1) + " rentals of " + rsMoney(d.R) + ", then the last rental = Residual Value " + rsMoney(d.RV) + ".");
+}
+
+/* the residual schedule in EARLY SETTLEMENT's form: { month: { rental, interest, capital, balance } } */
+function rsResidualByMonth(rows, period) {
+  const d = rsResidualData(rows, period);
+  if (d.error) throw new Error(d.error);
+  const out = {};
+  d.months.forEach(function (x) { out[x.m] = { rental: x.pay, interest: x.interest, capital: x.capital, balance: x.close }; });
+  out.fits = d.fits;
+  return out;
 }
 
 function renderRentalSchedule(rows, period) {
@@ -4696,6 +4712,8 @@ function setupSettlement() {
   box.hidden = true;   /* shown with EARLY SETTLEMENT + SHOW */
   box.innerHTML =
     '<div class="stForm">' +
+      '<select id="stSched" class="stSched" title="Which schedule the customer is paying">' +
+        '<option value="normal">Normal Rental</option><option value="residual">Rental with Residual</option></select>' +
       '<input id="stMonth" type="number" inputmode="numeric" min="1" placeholder="Settle after month" title="Settle after month">' +
       '<label id="stPctBox" class="stPct" title="Other facility: % of the future interest charged (empty = ' + ST_OTHER_PCT + '%)">' +
         '<input id="stPct" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="' + ST_OTHER_PCT + '"><span>%</span></label>' +
@@ -4708,6 +4726,8 @@ function setupSettlement() {
   document.getElementById("stMonth").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); go(); } });
   /* a new % is applied at once (no new calculation is needed) */
   document.getElementById("stPct").addEventListener("input", function () { if (stLast && stLast.key === stKey()) settleRun(); });
+  /* Normal / Rental with Residual: the same calculation, another schedule */
+  document.getElementById("stSched").addEventListener("change", function () { if (Math.round(Number(value("stMonth")) || 0)) settleRun(); });
 }
 
 /* the settlement rule always comes from PRODUCT TYPE (Facility Details); the % box is only for "Other" */
@@ -4871,10 +4891,13 @@ async function settleRun() {
     if (!stLast || stLast.key !== key) {
       const r = await mcBatchCalc(function (calc) { return calc(Object.assign({}, d, { withSchedule: true })); });
       if (!r || !r.rentalSchedule) throw new Error("No rental schedule came back.");
-      stLast = { key: key, sched: stParseSchedule(r.rentalSchedule, d.facilityAmount, period) };
+      stLast = { key: key, rows: r.rentalSchedule, sched: stParseSchedule(r.rentalSchedule, d.facilityAmount, period) };
     }
     stLast.rule = rule;
-    const f = stFigures(stLast.sched, period, n, rule, pct);
+    /* Rental with Residual: the residual schedule built from the same normal schedule and the card's figures */
+    const residual = value("stSched") === "residual";
+    const sched = residual ? rsResidualByMonth(stLast.rows, period) : stLast.sched;
+    const f = stFigures(sched, period, n, rule, pct);
     if (!(f.cap > 0)) { const bad = stLast.sched.diag; stLast = null; throw new Error("The capital outstanding after month " + n + " came out as 0. " + bad); }
     const money = function (v) { return "Rs " + qMoney(Math.round(v * 100) / 100); };
     const row = function (k, v, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + escapeHtml(k) + '</td><td>' + v + '</td></tr>'; };
@@ -4888,8 +4911,9 @@ async function settleRun() {
       row("Total rentals paid", money(f.paid), "paid") +
       /* everything the customer pays: those rentals + the settlement */
       row("Total paid", money(f.paid + f.total), "paid total") +
-      '</table><p class="vcHint">Product type <b>' + escapeHtml(d.productType || "-") + '</b> → rule <b>' + escapeHtml(ST_RULES[rule].name) + '</b>: ' +
-      escapeHtml(rule === "other" ? "Capital outstanding + " + pct + "% of the future interest" : ST_RULES[rule].text) + '. Estimate only.</p>';
+      '</table><p class="vcHint"><b>' + (residual ? 'Rental with Residual' : 'Normal Rental') + '</b> schedule. Product type <b>' + escapeHtml(d.productType || "-") + '</b> → rule <b>' + escapeHtml(ST_RULES[rule].name) + '</b>: ' +
+      escapeHtml(rule === "other" ? "Capital outstanding + " + pct + "% of the future interest" : ST_RULES[rule].text) + '. Estimate only.</p>' +
+      (residual && !sched.fits ? '<p class="vcErr">Check: the residual schedule does not fit the Rental with Residual card exactly (e.g. bullet payments are not in it).</p>' : '');
     out.innerHTML = h;
   } catch (e) {
     out.innerHTML = '<p class="vcErr">Could not calculate: ' + escapeHtml(e && e.message ? e.message : e) + '</p>';

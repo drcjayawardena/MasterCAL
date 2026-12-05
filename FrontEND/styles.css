@@ -858,6 +858,7 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .stPct input::-webkit-inner-spin-button, .stPct input::-webkit-outer-spin-button{ -webkit-appearance:none; margin:0; }
 .stPct span{ position:absolute; right:10px; top:50%; transform:translateY(-50%); color:var(--muted); font-weight:700; pointer-events:none; }
 .stForm:has(.stPct[hidden]){ grid-template-columns:minmax(0,1fr) auto; }
+.stForm .stSched{ grid-column:1 / -1; font-weight:700; }
 .stOut{ margin-top:8px; }
 .stTable{ width:100%; border-collapse:collapse; font-size:13px; }
 .stTable td{ padding:6px 8px; border-bottom:1px solid var(--line); }
