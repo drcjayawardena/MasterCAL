@@ -730,6 +730,13 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 @media (max-width:900px){ .vcForm.lorry{ grid-template-columns:repeat(4,minmax(0,1fr)); } .vcForm.lorry .vcGo{ grid-column:1 / -1; } }
 @media (max-width:560px){ .vcForm.lorry{ grid-template-columns:1fr 1fr; } }
 
+/* Market tab: riyasewana one-click button (bookmarklet) */
+.vcBmBox{ margin:10px 0; padding:8px 12px; background:#f3f6fb; border:1px dashed #9db3d6; border-radius:10px; font-size:13.5px; }
+.vcBmBox[hidden]{ display:none !important; }
+.vcBm{ display:inline-block; margin:4px 4px; padding:5px 12px; border-radius:6px; background:#1d3f8f; color:#fff !important;
+  font-weight:700; text-decoration:none; cursor:grab; }
+.vcBmBox small{ color:var(--muted); }
+
 /* Valuations: CR book scan */
 .vcCr{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 12px; }
 .vcCrBtn{ height:38px; padding:0 18px; border:1px solid var(--brand); border-radius:8px; background:#fff; color:var(--brand);
