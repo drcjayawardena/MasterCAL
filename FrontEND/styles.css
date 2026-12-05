@@ -711,6 +711,11 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcRange{ display:block; margin-top:4px; font-size:13px; color:var(--ink); }
 .vcVal .vcRange b{ display:inline; font-size:14px; color:var(--ink); }
 
+/* Market tab: riyasewana one-click button (bookmarklet) */
+.vcBmBox{ margin-top:10px; padding:10px 12px; border:1px dashed var(--brand); border-radius:8px; font-size:13.5px; line-height:1.6; }
+.vcBm{ display:inline-block; margin:0 4px; padding:5px 12px; border-radius:16px; background:var(--brand); color:#fff !important;
+  font-weight:700; text-decoration:none; cursor:grab; }
+
 /* Market tab: riyasewana helper setup steps */
 .vcRiyaSetup{ margin-top:14px; border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:13.5px; }
 .vcRiyaSetup summary{ cursor:pointer; font-weight:700; color:var(--brand); }

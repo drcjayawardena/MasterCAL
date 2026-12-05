@@ -2880,9 +2880,11 @@ function setupVehicleCheck() {
 var vcClipBase = null;
 function vcClipTry() {
   const box = document.getElementById("vcPasteBox"), btn = document.getElementById("vcPasteBtn");
-  if (!box || !btn || box.hidden || btn.hidden || !navigator.clipboard || !navigator.clipboard.readText) return;
+  if (!box || !btn || !navigator.clipboard || !navigator.clipboard.readText) return;
   navigator.clipboard.readText().then(function (t) {
     t = String(t || "");
+    if (t.indexOf("MCRIYA2:") === 0) { if (t !== vcClipBase) { vcClipBase = t; vcRiyaData(t.slice(8)); } return; }   /* one-click button */
+    if (box.hidden || btn.hidden) return;
     if (!t || t === vcClipBase || t.length < 300 || vcPastePrices(t).length < 3) return;
     vcClipBase = t;
     box.value = t;
@@ -2943,6 +2945,14 @@ function runVehicleCheck() {
   /* phone: ikman.lk only (riyasewana needs the whole page copied, which a phone can't do easily),
      unless the riyasewana helper script is installed: then riyasewana is read automatically on any device */
   const phone = isPhone(), helper = vcRiyaHelper(), riyaOn = !phone || !!helper;
+  /* computer without the helper script: open the same riyasewana search NOW (a tab can only be opened during the
+     click), so the officer clicks "📊 MasterCAL prices" there and the tab closes itself */
+  vcLastCheck = { model: model, year: year, grade: grade };
+  vcRiyaPending = ""; vcRiyaLast = "";
+  const clicked = !navigator.userActivation || navigator.userActivation.isActive;   /* not when the CR scan runs Check */
+  if (!phone && !helper && clicked) {
+    try { window.open(vcRiyaUrl(document.getElementById("vcType").value, make, model, year), "riyasewanaTab"); } catch (e) {}
+  }
   out.innerHTML = '<p class="vcHint">Checking ikman.lk' + (riyaOn ? ' and riyasewana.com' : '') + '…</p>';
   vcMedian = { ikman: [], riya: [] };
   /* remember what is on the clipboard now: only a NEWER copy (from riyasewana) is picked up automatically */
@@ -2961,6 +2971,7 @@ function runVehicleCheck() {
       vcShowValuation(out);
       if (helper && r.riyasewana && r.riyasewana.blocked && r.riyasewana.searchUrl)
         vcRiyaAuto(out, r.riyasewana.searchUrl, model, year, grade);
+      else if (vcRiyaPending) vcRiyaData(vcRiyaPending);   /* the button was clicked before our server answered */
     })
     .catch(function (e) {
       if (e.access) { showGate(e.access); return; }
@@ -3017,9 +3028,14 @@ function vcSiteHtml(r, name) {
   let h = '<section class="vcSite"><div class="vcSiteHead"><h3>' + escapeHtml(name) + '</h3>' + link + '</div>';
 
   if (r.blocked) {
-    return h + '<p class="vcHint vcPreCalc">' + escapeHtml(name) + ' does not share its data with our server, so open the same search on the site itself:</p>' +
+    return h + '<p class="vcHint vcPreCalc">' + escapeHtml(name) + ' does not share its data with our server, so the same search opens on the site itself' +
+      (isPhone() ? ':' : ' (in the next tab).') + '</p>' +
       (r.searchUrl ? '<a class="vcOpenBtn vcPreCalc" href="' + escapeHtml(r.searchUrl) + '" ' + tgt + '>Open ' + escapeHtml(name) + ' search ↗</a>' : '') +
-      '<div class="vcPaste"><p class="vcHint vcPreCalc"><b>Want the average price?</b> On that page press <b>Ctrl+A</b> then <b>Ctrl+C</b> (select all, copy) and come back to this tab: the prices are calculated automatically (if your browser asks to allow clipboard access, choose Allow). Otherwise paste here:</p>' +
+      (isPhone() ? '' : '<div class="vcBmBox vcPreCalc"><b>One-click prices:</b> on the riyasewana tab click ' +
+        '<a class="vcBm" href="' + escapeHtml(vcRiyaBookmarklet()) + '" title="Drag me to the favorites bar">📊 MasterCAL prices</a>' +
+        ' in the favorites bar: the prices come here and the riyasewana tab closes by itself.' +
+        '<br><small><b>First time only:</b> drag the green button above to the favorites (bookmarks) bar. No bar? Press <b>Ctrl+Shift+B</b>.</small></div>') +
+      '<div class="vcPaste"><p class="vcHint vcPreCalc"><b>Or copy the page:</b> On that page press <b>Ctrl+A</b> then <b>Ctrl+C</b> (select all, copy) and come back to this tab: the prices are calculated automatically (if your browser asks to allow clipboard access, choose Allow). Otherwise paste here:</p>' +
       '<textarea id="vcPasteBox" class="vcPreCalc" rows="3" placeholder="Paste the riyasewana page text here"></textarea>' +
       '<button type="button" id="vcPasteBtn" class="vcOpenBtn vcPreCalc">Calculate prices</button>' +
       '<div id="vcPasteOut"></div></div></section>';
@@ -3141,6 +3157,82 @@ function vcRiyaAuto(out, url, model, year, grade) {
     vcMedian.riya = ads.map(function (a) { return a.priceValue; });
     vcShowValuation(out);
   }, function (e) { fail(e.message); });
+}
+
+/* =========================================================
+   RIYASEWANA ONE-CLICK BUTTON (bookmarklet, no extension needed)
+   On a computer, Check opens the same riyasewana search in the tab "riyasewanaTab". The officer clicks
+   "📊 MasterCAL prices" in the favorites bar there (dragged there once): it reads each ad (title, price, year, km),
+   sends them to the MasterCAL tab that opened it (and puts them on the clipboard, which this tab reads when it is
+   shown again), then closes the riyasewana tab. Here only the ads of the checked model / year are kept.
+========================================================= */
+const VC_RIYA_CATS = { "Car": "cars", "SUV / Jeep": "suvs", "Cab / Pickup": "pickups", "Van / MPV": "vans",
+                       "Lorry": "lorries", "Three Wheeler": "three-wheels", "Motorcycle": "motorcycles" };
+function vcRiyaUrl(type, make, model, year) {   /* the same address as the server (VehicleCheck.gs vcRiyasewana_) */
+  const slug = function (x) { return String(x).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); };
+  const cat = VC_RIYA_CATS[String(type || "")];
+  return "https://riyasewana.com/search/" + (cat ? cat + "/" : "") + slug(make) + "/" + slug(model) + (year ? "/" + year + "-" + year : "");
+}
+var vcRiyaLast = "", vcRiyaPending = "", vcLastCheck = null;
+const VC_RIYA_BOOKMARKLET = "(function(){var S={},A=[],L=document.querySelectorAll('a[href*=\"/buy/\"]');" +
+  "for(var i=0;i<L.length;i++){var a=L[i],h=a.href.split('#')[0];if(S[h])continue;" +
+  "var t=(a.getAttribute('title')||a.textContent||'').replace(/\\s+/g,' ').trim();if(!t)continue;" +
+  "var e=a,p=0,x='';for(var k=0;k<7&&e&&!p;k++){e=e.parentElement;if(!e)break;var o={},q=e.querySelectorAll('a[href*=\"/buy/\"]');" +
+  "for(var j=0;j<q.length;j++)o[q[j].href.split('#')[0]]=1;if(Object.keys(o).length>1)break;" +
+  "x=e.innerText||'';var m=x.match(/Rs\\.?\\s*([\\d,]{5,})/);if(m)p=Number(m[1].replace(/,/g,''));}" +
+  "if(p>=100000){S[h]=1;var y=x.match(/\\b(19|20)\\d{2}\\b/),km=x.match(/[\\d,.]+\\s*km\\b/i);" +
+  "A.push([t.slice(0,120),p,y?y[0]:'',km?km[0]:'',h]);}}" +
+  "var d=document.createElement('div');d.style.cssText='position:fixed;z-index:2147483647;top:12px;right:12px;padding:12px 16px;" +
+  "background:#1c5e3a;color:#fff;font:15px Arial;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.3)';" +
+  "if(!/riyasewana\\.com$/.test(location.hostname)||!A.length){d.style.background='#9b1c1c';" +
+  "d.textContent='MasterCAL: no riyasewana ads with prices on this page. Open a riyasewana search page first.';document.body.appendChild(d);setTimeout(function(){d.remove();},6000);return;}" +
+  "var s='MCRIYA2:'+JSON.stringify({u:location.href,ads:A}),op=0;" +
+  "try{if(window.opener&&!window.opener.closed){window.opener.postMessage({mcRiya:s.slice(8)},'*');op=1;}}catch(z){}" +
+  "var c=function(){var w=document.createElement('textarea');w.value=s;document.body.appendChild(w);w.select();try{document.execCommand('copy');}catch(y){}w.remove();};" +
+  "var done=function(){d.textContent='\\u2713 '+A.length+' riyasewana prices sent to MasterCAL.'+(op?'':' Go back to the MasterCAL tab.');" +
+  "document.body.appendChild(d);setTimeout(function(){try{if(op)window.opener.focus();}catch(z){}window.close();setTimeout(function(){d.remove();},5000);},900);};" +
+  "try{navigator.clipboard.writeText(s).then(done,function(){c();done();});}catch(z){c();done();}})()";
+function vcRiyaBookmarklet() { return "javascript:" + encodeURIComponent(VC_RIYA_BOOKMARKLET); }
+
+/* the button also sends the prices straight to the MasterCAL tab that opened riyasewana */
+window.addEventListener("message", function (e) {
+  if (!/^https:\/\/(www\.)?riyasewana\.com$/.test(e.origin) || !e.data || typeof e.data.mcRiya !== "string") return;
+  vcRiyaData(e.data.mcRiya);
+});
+document.addEventListener("click", function (e) {   /* the button works on the riyasewana page, not here */
+  const bm = e.target && e.target.closest && e.target.closest(".vcBm");
+  if (!bm) return;
+  e.preventDefault();
+  alert("Drag this button to the favorites (bookmarks) bar once (Ctrl+Shift+B shows the bar). Then click it on the riyasewana tab.");
+});
+
+function vcRiyaData(json) {
+  if (json === vcRiyaLast) return;
+  const box = document.getElementById("vcRiyaSec"), out = document.getElementById("vcOut");
+  if (!box || !out) { vcRiyaPending = json; return; }   /* our server has not answered yet: shown when it does */
+  vcRiyaLast = json; vcRiyaPending = "";
+  let d;
+  try { d = JSON.parse(json); } catch (e) { return; }
+  const c = vcLastCheck || {};
+  const words = String(c.model || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const g = String(c.grade || "").toLowerCase().replace(/[^a-z0-9+]+/g, " ").trim();
+  const all = (d && d.ads || []).filter(function (a) { return a && typeof a[0] === "string" && Number(a[1]) >= 100000 && Number(a[1]) <= 2e9; });
+  const ads = all.filter(function (a) {
+    const t = " " + a[0].toLowerCase().replace(/[^a-z0-9+]+/g, " ") + " ";
+    if (!words.every(function (w) { return t.indexOf(w) >= 0; })) return false;
+    if (g && t.indexOf(" " + g + " ") < 0) return false;
+    return !(c.year && a[2] && a[2] !== String(c.year));
+  }).map(function (a) {
+    return { title: a[0], priceValue: Number(a[1]), price: "Rs. " + Number(a[1]).toLocaleString("en-US"),
+             details: a[3] || a[2] || "", url: /^https:\/\/(www\.)?riyasewana\.com\//.test(a[4] || "") ? a[4] : (d.u || "") };
+  });
+  const url = /^https:\/\/(www\.)?riyasewana\.com\//.test(d.u || "") ? d.u : "";
+  const left = all.length - ads.length;
+  box.innerHTML = vcSiteHtml({ searchUrl: url, ads: ads, summary: vcRiyaSummary(ads),
+                               why: all.length ? all.length + " ads received, none is a " + (c.model || "match") + (c.year ? " " + c.year : "") : "no ads with prices received" }, "riyasewana.com") +
+    (ads.length && left ? '<p class="vcHint">From the one-click button: ' + left + ' of ' + all.length + ' ads left out (other models / years).</p>' : '');
+  vcMedian.riya = ads.map(function (a) { return a.priceValue; });
+  vcShowValuation(out);
 }
 
 /* one-time setup steps, shown under the results while the helper is not installed */
