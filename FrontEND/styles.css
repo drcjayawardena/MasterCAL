@@ -341,6 +341,12 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 /* ---------- rental schedule ---------- */
 .rentalScheduleSection{ width:100%; margin-top:10px; display:none; padding:0 12px 12px; }
 .rentalScheduleTableContainer{ width:100%; overflow:auto; max-height:520px; }
+.rsModeBar{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:0 0 8px; }
+.rsMode{ width:auto !important; min-width:240px; flex:0 0 auto; height:36px; border:1px solid var(--field-bd); border-radius:8px; padding:0 10px; font-size:14px; font-weight:700; background:var(--field); color:var(--ink); }
+.rsNote{ font-size:13px; color:var(--muted); }
+.rsNote.warn{ color:#b45309; font-weight:600; }
+#rentalScheduleTable tr.rsResidual td{ background:#e8f0fb; font-weight:700; }
+#rentalScheduleTable tr.rsTotal td{ background:#eef2f6; font-weight:700; }
 #rentalScheduleTable{ width:100%; min-width:1050px; border-collapse:collapse; table-layout:fixed; }
 #rentalScheduleTable tr:first-child td{
   height:42px; padding:7px 8px;

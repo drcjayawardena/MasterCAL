@@ -801,6 +801,9 @@ function showOutputs(result) {
   if (result.capAmounts) applyCapAmounts(result.capAmounts);
   if (result.charges) renderCharges(result.charges);
   if (result.enabled) applyEnabled(result.enabled);
+  /* the residual schedule uses the card's figures: draw it again with the new ones */
+  const rsSel = document.getElementById("rsMode");
+  if (rsSel && rsSel.value === "residual" && rsLast.rows) rsRender();
   applyExpress(result.express);
   cmpFollow();
   ecFollow(result);
@@ -1464,6 +1467,8 @@ function clearScheduleUI() {
 ========================================================= */
 
 function setupRentalScheduleToggle() {
+  const rsSel = document.getElementById("rsMode");
+  if (rsSel && !rsSel.dataset.ready) { rsSel.dataset.ready = "1"; rsSel.addEventListener("change", rsRender); }
 
   const button = document.getElementById("rentalScheduleToggle");
   if (!button) return;
@@ -1526,7 +1531,71 @@ function loadRentalSchedule() {
 }
 
 
+/* SCHEDULE TYPE (4W): "Normal Rental Schedule" = the sheet's schedule (A27:F112) as before.
+   "Rental with Residual" = the same loan paid with the Residual Rental every month, leaving the Residual Value
+   to be paid at the end (the figures of the "Rental with Residual" card). It is built here from the sheet's numbers:
+   the opening balance and the monthly interest rate of the normal schedule's first row, the Residual Rental (E15)
+   and the Residual Value (D16). Its totals are checked against the card's Total Paid. */
+var rsLast = { rows: null, period: 0 };
+function rsNum(v) { const n = Number(String(v == null ? "" : v).replace(/[^\d.\-]/g, "")); return isFinite(n) ? n : 0; }
+function rsMoney(n) { return Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+function rsRender() {
+  const sel = document.getElementById("rsMode"), note = document.getElementById("rsNote");
+  if (note) { note.textContent = ""; note.className = "rsNote"; }
+  if (sel && sel.value === "residual") rsRenderResidual(rsLast.rows, rsLast.period);
+  else rsRenderNormal(rsLast.rows, rsLast.period);
+}
+
+function rsRenderResidual(rows, period) {
+  const body = document.getElementById("rentalScheduleBody"), note = document.getElementById("rsNote");
+  if (!body) return;
+  const say = function (t, warn) { if (note) { note.textContent = t; note.className = "rsNote" + (warn ? " warn" : ""); } };
+  const n = Math.min(Number(period) || 0, Array.isArray(rows) ? rows.length - 1 : 0);
+  const first = rows && rows[1] || [];
+  const P = rsNum(first[1]), i1 = rsNum(first[4]);
+  const R = rsNum(document.getElementById("lastMonthRental").textContent);
+  const RV = rsNum(document.getElementById("bulkAmount").textContent);
+  const cardTotal = rsNum(document.getElementById("lastMonthTotalPaid").textContent);
+  if (!n || !P || !R || !RV) {
+    body.innerHTML = "";
+    say("No residual figures for this facility (the Rental with Residual card is empty).", true);
+    return;
+  }
+  const r = i1 / P;   /* monthly interest rate of the sheet's schedule */
+  const head = (rows[0] || []).map(function (v) { return v == null ? "" : String(v); });
+  const cells = function (arr, cls) {
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + arr.map(function (v) { return '<td>' + escapeHtml(v) + '</td>'; }).join("") + '</tr>';
+  };
+  let h = cells(head.length === 6 ? head : ["RENTAL NO", "OPENING - CAPITAL BALANCE", "MONTHLY FIXED INSTALLMENT", "CAPITAL PAYMENT", "MONTHLY INTEREST", "CLOSING - CAPITAL BALANCE"]);
+  let open = P, paid = 0;
+  const tol = Math.max(100, RV * 0.005);
+  for (let m = 1; m <= n; m++) {
+    const interest = open * r;
+    let pay = R, capital = R - interest, close = open - capital;
+    /* last rental: the cents lost by rounding the rental are put right here, so exactly the Residual Value is left */
+    if (m === n && Math.abs(close - RV) <= tol) { close = RV; capital = open - RV; pay = capital + interest; }
+    h += cells([String(m), rsMoney(open), rsMoney(pay), rsMoney(capital), rsMoney(interest), rsMoney(close)]);
+    paid += pay; open = close;
+  }
+  /* what is left after the last rental is the residual value, paid at the end */
+  h += cells(["Residual", rsMoney(open), rsMoney(open), rsMoney(open), rsMoney(0), rsMoney(0)], "rsResidual");
+  paid += open;
+  h += cells(["Total", "", rsMoney(paid), "", rsMoney(paid - P), ""], "rsTotal");
+  body.innerHTML = h;
+  const off = Math.abs(open - RV), offTotal = cardTotal ? Math.abs(paid - cardTotal) : 0;
+  if (off > tol || offTotal > Math.max(100, cardTotal * 0.005))
+    say("Check: this schedule leaves " + rsMoney(open) + " at the end, the card says Residual Value " + rsMoney(RV) +
+        (cardTotal ? " and Total Paid " + rsMoney(cardTotal) : "") + ". Bullet payments are not in this schedule.", true);
+  else say(n + " rentals of " + rsMoney(R) + ", then the Residual Value " + rsMoney(RV) + ".");
+}
+
 function renderRentalSchedule(rows, period) {
+  rsLast = { rows: rows, period: period };
+  rsRender();
+}
+
+function rsRenderNormal(rows, period) {
 
   const body = document.getElementById("rentalScheduleBody");
   if (!body) return;
