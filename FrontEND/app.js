@@ -1573,16 +1573,23 @@ function rsRenderResidual(rows, period) {
     return;
   }
   const r = i1 / P;   /* monthly interest rate of the sheet's schedule */
-  /* the remaining column (CAP REC): learn from the sheet's first row what it holds */
-  const cap1 = rsNum(first[cCap]), last1 = rsNum(first[cLast]), near = function (x, y) { return Math.abs(x - y) <= Math.max(1, Math.abs(y) * 0.002); };
-  const lastKind = near(last1, P - cap1) ? "closing" : near(last1, cap1) ? "capSum" : near(last1, cap1 / P * 100) ? "capPct" : "closing";
+  /* CAP REC = CAPITAL PAYMENT / MONTHLY FIXED INSTALLMENT, written the way the sheet writes it in its first row
+     ("26.24%", "26.24" or "0.26") */
+  const capRecSample = String(first[cLast] == null ? "" : first[cLast]).trim();
+  const capRecDec = (capRecSample.split(".")[1] || "").replace(/\D/g, "").length || 2;
+  const capRec = function (capital, pay) {
+    if (!pay) return "";
+    const x = capital / pay;
+    if (/%/.test(capRecSample) || rsNum(capRecSample) > 1.5) return (x * 100).toFixed(capRecDec) + (/%/.test(capRecSample) ? "%" : "");
+    return x.toFixed(capRecDec);
+  };
   const cells = function (arr, cls) {
     return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' + arr.map(function (v) { return '<td>' + escapeHtml(v) + '</td>'; }).join("") + '</tr>';
   };
   const line = function (no, open, pay, capital, interest, close, capSum) {
     const o = [String(no), "", "", "", "", ""];
     o[cOpen] = open; o[cPay] = pay; o[cCap] = capital; o[cInt] = interest;
-    o[cLast] = lastKind === "capSum" ? capSum : lastKind === "capPct" ? (capSum === "" ? "" : capSum + "%") : close;
+    o[cLast] = capSum;   /* the CAP REC text */
     return o;
   };
   let h = cells(head.length === 6 ? head : ["RENTAL NO", "OPENING - CAPITAL BALANCE", "CAPITAL PAYMENT", "MONTHLY INTEREST", "MONTHLY FIXED INSTALLMENT", "CLOSING - CAPITAL BALANCE"]);
@@ -1593,13 +1600,11 @@ function rsRenderResidual(rows, period) {
   const resInt = num("lastMonthInterest"), normPaid = num("totalPaid"), normInt = num("totalInterest");
   const extra = cardTotal && resInt && normPaid && normInt ? (cardTotal - resInt) - (normPaid - normInt) : 0;
   const P0 = P + (Math.abs(extra) < P * 0.05 ? extra : 0);
-  let open = P0, paid = 0, capSum = 0, lastInt = 0;
-  const capShow = function (x) { return lastKind === "capPct" ? (x / P0 * 100).toFixed(2) : rsMoney(x); };
+  let open = P0, paid = 0, lastInt = 0;
   for (let m = 1; m <= n; m++) {
     let interest = open * r, pay = R, capital = R - interest, close = open - capital;
     if (m === n) { lastInt = interest; pay = RV; capital = open; interest = RV - open; close = 0; }   /* the residual value clears the loan */
-    capSum += capital;
-    h += cells(line(m, rsMoney(open), rsMoney(pay), rsMoney(capital), rsMoney(interest), rsMoney(close), capShow(capSum)), m === n ? "rsResidual" : "");
+    h += cells(line(m, rsMoney(open), rsMoney(pay), rsMoney(capital), rsMoney(interest), rsMoney(close), capRec(capital, pay)), m === n ? "rsResidual" : "");
     paid += pay; open = close;
   }
   h += cells(line("Total", "", rsMoney(paid), rsMoney(P0), rsMoney(paid - P0), "", ""), "rsTotal");
