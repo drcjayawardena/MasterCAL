@@ -2944,20 +2944,20 @@ function runVehicleCheck() {
   btn.textContent = "Checking…";
   /* phone: ikman.lk only (riyasewana needs the whole page copied, which a phone can't do easily),
      unless the riyasewana helper script is installed: then riyasewana is read automatically on any device */
-  const phone = isPhone(), helper = vcRiyaHelper(), riyaOn = !phone || !!helper;
+  const phone = isPhone(), helper = vcRiyaHelper(), riyaOn = true;
   /* computer without the helper script: open the same riyasewana search NOW (a tab can only be opened during the
      click), so the officer clicks "📊 MasterCAL prices" there and the tab closes itself */
   vcLastCheck = { model: model, year: year, grade: grade };
   vcRiyaPending = ""; vcRiyaLast = "";
   const clicked = !navigator.userActivation || navigator.userActivation.isActive;   /* not when the CR scan runs Check */
-  if (!phone && !helper && clicked) {
+  if (!helper && clicked) {
     try { window.open(vcRiyaUrl(document.getElementById("vcType").value, make, model, year), "riyasewanaTab"); } catch (e) {}
   }
   out.innerHTML = '<p class="vcHint">Checking ikman.lk' + (riyaOn ? ' and riyasewana.com' : '') + '…</p>';
   vcMedian = { ikman: [], riya: [] };
   /* remember what is on the clipboard now: only a NEWER copy (from riyasewana) is picked up automatically */
   vcClipBase = null;
-  if (!phone && !helper) try { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { vcClipBase = t; }, function () {}); } catch (e) {}
+  if (!helper) try { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { vcClipBase = t; }, function () {}); } catch (e) {}
 
   api("checkVehicle", [make, model, year, grade, document.getElementById("vcType").value,
                        vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel"))])
@@ -3031,13 +3031,14 @@ function vcSiteHtml(r, name) {
     return h + '<p class="vcHint vcPreCalc">' + escapeHtml(name) + ' does not share its data with our server, so the same search opens on the site itself' +
       (isPhone() ? ':' : ' (in the next tab).') + '</p>' +
       (r.searchUrl ? '<a class="vcOpenBtn vcPreCalc" href="' + escapeHtml(r.searchUrl) + '" ' + tgt + '>Open ' + escapeHtml(name) + ' search ↗</a>' : '') +
-      (isPhone() ? '' : '<div class="vcBmBox vcPreCalc"><b>One-click prices:</b> on the riyasewana tab click ' +
+      (isPhone() ? vcRiyaPhoneHtml() : '<div class="vcBmBox vcPreCalc"><b>One-click prices:</b> on the riyasewana tab click ' +
         '<a class="vcBm" href="' + escapeHtml(vcRiyaBookmarklet()) + '" title="Drag me to the favorites bar">📊 MasterCAL prices</a>' +
         ' in the favorites bar: the prices come here and the riyasewana tab closes by itself.' +
         '<br><small><b>First time only:</b> drag the green button above to the favorites (bookmarks) bar. No bar? Press <b>Ctrl+Shift+B</b>.</small></div>') +
-      '<div class="vcPaste"><p class="vcHint vcPreCalc"><b>Or copy the page:</b> On that page press <b>Ctrl+A</b> then <b>Ctrl+C</b> (select all, copy) and come back to this tab: the prices are calculated automatically (if your browser asks to allow clipboard access, choose Allow). Otherwise paste here:</p>' +
-      '<textarea id="vcPasteBox" class="vcPreCalc" rows="3" placeholder="Paste the riyasewana page text here"></textarea>' +
-      '<button type="button" id="vcPasteBtn" class="vcOpenBtn vcPreCalc">Calculate prices</button>' +
+      /* phone: no copy-the-page help (the box and button stay, hidden: the bookmark's clipboard copy is read through them) */
+      '<div class="vcPaste">' + (isPhone() ? '' : '<p class="vcHint vcPreCalc"><b>Or copy the page:</b> On that page press <b>Ctrl+A</b> then <b>Ctrl+C</b> (select all, copy) and come back to this tab: the prices are calculated automatically (if your browser asks to allow clipboard access, choose Allow). Otherwise paste here:</p>') +
+      '<textarea id="vcPasteBox" class="vcPreCalc" rows="3" placeholder="Paste the riyasewana page text here"' + (isPhone() ? ' hidden' : '') + '></textarea>' +
+      '<button type="button" id="vcPasteBtn" class="vcOpenBtn vcPreCalc"' + (isPhone() ? ' hidden' : '') + '>Calculate prices</button>' +
       '<div id="vcPasteOut"></div></div></section>';
   }
   if (r.error) return h + '<p class="vcErr">' + escapeHtml(r.error) + '</p></section>';
@@ -3234,6 +3235,32 @@ function vcRiyaData(json) {
   vcMedian.riya = ads.map(function (a) { return a.priceValue; });
   vcShowValuation(out);
 }
+
+/* PHONE: the same button as a bookmark named "mcprice". A phone cannot drag to a bookmarks bar, so the code is copied
+   and pasted as the bookmark's address once; then it runs from the address bar (Chrome) or the Bookmarks list (Safari). */
+function vcRiyaPhoneHtml() {
+  return '<div class="vcBmBox vcPreCalc"><b>Riyasewana prices:</b> on the riyasewana tab that opened, run the bookmark <b>mcprice</b>: ' +
+    'Chrome: tap the address bar, type <b>mcprice</b> and tap the ☆ <b>mcprice</b> suggestion. Safari: tap 📖 Bookmarks → <b>mcprice</b>. ' +
+    'The prices come here and the riyasewana tab closes by itself.' +
+    '<details class="vcRiyaSetup"><summary>First time only: make the mcprice bookmark</summary>' +
+    '<ol><li><button type="button" class="vcOpenBtn vcBmCopy">📋 Copy bookmark code</button></li>' +
+    '<li><b>Chrome (Android):</b> on this page tap ⋮ → ☆ (bookmark). Tap <b>Edit</b> on the message (or ⋮ → Bookmarks → this bookmark → ✏️). ' +
+    'Name: <b>mcprice</b>. URL: delete it, long-press → <b>Paste</b>. Tap ← to save.</li>' +
+    '<li><b>Safari (iPhone):</b> tap Share ⬆ → <b>Add Bookmark</b> → Save. Then 📖 Bookmarks → <b>Edit</b> → that bookmark: ' +
+    'Name: <b>mcprice</b>, Address: delete it, tap → <b>Paste</b> → Done.</li></ol></details></div>';
+}
+document.addEventListener("click", function (e) {
+  const b = e.target && e.target.closest && e.target.closest(".vcBmCopy");
+  if (!b) return;
+  const code = vcRiyaBookmarklet();
+  const ok = function () { b.textContent = "✓ Copied. Now make the bookmark (next step)."; };
+  const old = function () {
+    const w = document.createElement("textarea"); w.value = code; document.body.appendChild(w); w.select();
+    try { document.execCommand("copy"); ok(); } catch (x) { b.textContent = "Could not copy. Please try again."; }
+    w.remove();
+  };
+  try { navigator.clipboard.writeText(code).then(ok, old); } catch (x) { old(); }
+});
 
 /* one-time setup steps, shown under the results while the helper is not installed */
 function vcRiyaSetupHtml() {
