@@ -3,6 +3,8 @@
 (function () {
   "use strict";
   if (!window.__mcRemote) return;
+  /* Admin tab link: the owner's Claude Code chat where MasterCAL changes are made */
+  var CLAUDE_CHAT_URL = "https://claude.ai/code/session_013PCstW786DeSwRJtLmLofv";
 
   var css = "#mcOut{position:fixed;right:10px;bottom:8px;z-index:9999;font-size:12px;color:#556;background:#fff;border:1px solid #d5dbe3;border-radius:16px;padding:4px 10px;cursor:pointer}" +
     "#mcVer{position:fixed;left:10px;bottom:8px;z-index:9999;font-size:11px;color:#778}" +
@@ -66,6 +68,8 @@
       el("div", { className: "adPubBtns" }, [
         /* link from the server, admins only */
         sheetUrl ? el("a", { className: "sheet", href: sheetUrl, target: "_blank", rel: "noopener", text: "📊 Open Google Sheet" }) : el("span"),
+        /* the owner's Claude Code chat for MasterCAL (opens only for the owner's claude.ai login) */
+        el("a", { className: "sheet", href: CLAUDE_CHAT_URL, target: "_blank", rel: "noopener", text: "🤖 Claude chat" }),
         el("button", { className: "ab ok", type: "button", id: "adPubGo", disabled: pub.busy, text: pub.busy ? "Updating…" : "🔄 Update app", on: ["click", publish] })])];
     var pubMsg = el("div", { className: "adPubMsg" + (pub.ok ? " ok" : ""), id: "adPubMsg", text: pub.text || "" });
     if (pub.ok) {
