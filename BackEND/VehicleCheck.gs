@@ -165,7 +165,7 @@ function checkVehicle_(make, model, year, grade, type, brandKey, modelKey) {
 
   var cache = null;
   try { cache = CacheService.getScriptCache(); } catch (e) {}
-  const ck = "vc7_" + (make + "|" + model + "|" + year + "|" + grade + "|" + ikPath + "|" + type).toLowerCase().replace(/\s+/g, " ");
+  const ck = "vc8_" + (make + "|" + model + "|" + year + "|" + grade + "|" + ikPath + "|" + type).toLowerCase().replace(/\s+/g, " ");
   if (cache) { try { const hit = cache.get(ck); if (hit) return JSON.parse(hit); } catch (e) {} }
 
   const out = {
@@ -313,19 +313,31 @@ function vcRiyasewana_(make, model, year, type) {
   const cat = VC_RIYA_CATS[String(type || "")];
   const path = "/search/" + (cat ? cat + "/" : "") + vcSlug_(make) + "/" + vcSlug_(model) + (year ? "/" + year + "-" + year : "");
   const url = "https://riyasewana.com" + path;
-  /* riyasewana.com refuses our server (Cloudflare), so the page is read through Google Translate's web page proxy
-     (riyasewana-com.translate.goog), which riyasewana lets in. The ad titles and prices are English already. */
+  /* riyasewana.com refuses our server (Cloudflare). Google Translate's web page proxy (riyasewana-com.translate.goog)
+     is let in, but it passes on our User-Agent, and Apps Script always adds "+https://script.google.com" to it, which
+     riyasewana refuses. So the proxy page is read through the Jina reader (r.jina.ai: a free page reader that loads it
+     as a normal browser and returns the HTML). Then the proxy directly, then riyasewana itself, in case one of them
+     starts working. The ad titles and prices are English already. */
   const viaUrl = "https://riyasewana-com.translate.goog" + path + "?_x_tr_sl=si&_x_tr_tl=en&_x_tr_hl=en";
-  let res = vcFetchBrowser_(viaUrl, "https://translate.google.com/");
-  let code = res.getResponseCode(), html = code === 200 ? res.getContentText() : "";
   const challenge = function (h) { return !/\/buy\//.test(h) && /Attention Required|cf-browser-verification|challenge-platform|Just a moment|captcha|unusual traffic/i.test(h); };
-  if (!html || challenge(html)) {   /* the proxy did not answer: try riyasewana itself once */
-    res = vcFetchBrowser_(url);
-    code = res.getResponseCode(); html = code === 200 ? res.getContentText() : "";
+  const tries = [
+    function () { return UrlFetchApp.fetch("https://r.jina.ai/" + viaUrl, { muteHttpExceptions: true, followRedirects: true,
+                    headers: { "X-Return-Format": "html", "X-Timeout": "20" } }); },
+    function () { return vcFetchBrowser_(viaUrl, "https://translate.google.com/"); },
+    function () { return vcFetchBrowser_(url); }
+  ];
+  let html = "", codes = [];
+  for (let i = 0; i < tries.length && (!html || challenge(html)); i++) {
+    try {
+      const res = tries[i](), code = res.getResponseCode();
+      codes.push(code);
+      html = code === 200 ? res.getContentText() : "";
+      if (html && !/\/buy\//.test(html) && !/No (matching )?(ads|results|vehicles) found|0 Search Results/i.test(html) && i < tries.length - 1) html = "";
+    } catch (e) { codes.push("error"); html = ""; }
   }
   if (!html || challenge(html)) {
     /* why = a short, harmless reason the app shows, so the cause can be seen */
-    const why = html ? "HTTP 200 but a bot-check page" : "HTTP " + code + (code === 200 ? " (empty page)" : "");
+    const why = html ? "a bot-check page" : "HTTP " + codes.join(" / ");
     return { site: "riyasewana.com", searchUrl: url, blocked: true, why: why, ads: [], summary: vcSummary_([]) };
   }
   /* Each ad card has two /buy/ links (photo and title): one record per ad address. The title is taken from the
