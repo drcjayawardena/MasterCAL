@@ -79,7 +79,20 @@ body{
   box-shadow:0 6px 18px rgba(11,60,37,.20);
   border-bottom:3px solid var(--accent);
 }
+.header{ display:flex; justify-content:space-between; align-items:center; gap:10px; }
 .header .headerTitle{ width:300px; }
+.shareWrap{ position:relative; flex:0 0 auto; }
+.shareBtn{ background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.55); border-radius:9px;
+  padding:8px 14px; font-size:14px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.shareBtn:hover{ background:rgba(255,255,255,.24); }
+.shareMenu{ position:absolute; right:0; top:calc(100% + 6px); z-index:40; background:#fff; border:1px solid var(--line);
+  border-radius:10px; box-shadow:0 8px 22px rgba(0,0,0,.18); padding:4px; min-width:160px; }
+.shareMenu[hidden]{ display:none; }
+.shareMenu button{ display:block; width:100%; text-align:left; background:none; border:0; padding:9px 12px; font-size:14px;
+  color:var(--ink); border-radius:7px; cursor:pointer; }
+.shareMenu button:hover{ background:#eef5f0; }
+.shareMenu button[hidden]{ display:none; }
+@media (max-width:640px){ .header .headerTitle{ width:auto; flex:1 1 auto; min-width:0; } .header > div.shareWrap{ width:auto !important; } .shareBtn{ padding:7px 10px; font-size:13px; } }
 .header h1{ font-size:26px; font-weight:700; letter-spacing:.3px; line-height:1.1; }
 .header span{ display:block; font-size:13px; margin-top:4px; opacity:.92; }
 

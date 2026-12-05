@@ -4994,3 +4994,37 @@ function ltvOverMax(cellId, facilityId, maxFacility, labelId) {
   const lab = labelId && document.getElementById(labelId);
   if (lab) lab.classList.toggle("ltvOverLbl", over);
 }
+
+/* SHARE APP: the header button shares the MasterCAL Standalone link (the GitHub one, which can be installed as an app).
+   WhatsApp opens WhatsApp with the link; Copy link puts it on the clipboard; More… is the phone's own share sheet. */
+(function () {
+  const SHARE_URL = "https://drcjayawardena.github.io/MasterCAL/standalone/";
+  const SHARE_TEXT = "MasterCAL – vehicle leasing rental calculator. Open this link and log in with your WhatsApp number:";
+  const init = function () {
+    const btn = document.getElementById("shareBtn"), menu = document.getElementById("shareMenu");
+    if (!btn || !menu) return;
+    const more = menu.querySelector('[data-share="more"]');
+    if (more) more.hidden = !navigator.share;
+    btn.addEventListener("click", function (e) { e.stopPropagation(); menu.hidden = !menu.hidden; });
+    document.addEventListener("click", function (e) { if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true; });
+    menu.addEventListener("click", function (e) {
+      const b = e.target.closest("button[data-share]");
+      if (!b) return;
+      menu.hidden = true;
+      const how = b.dataset.share;
+      if (how === "wa") {
+        window.open("https://wa.me/?text=" + encodeURIComponent(SHARE_TEXT + "\n" + SHARE_URL), "_blank", "noopener");
+      } else if (how === "more") {
+        navigator.share({ title: "MasterCAL", text: SHARE_TEXT, url: SHARE_URL }).catch(function () {});
+      } else {
+        const done = function () { alert("Link copied:\n" + SHARE_URL + "\n\nPaste it in WhatsApp, e-mail or SMS."); };
+        const fallback = function () { prompt("Copy this link:", SHARE_URL); };
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(SHARE_URL).then(done, fallback);
+          else fallback();
+        } catch (x) { fallback(); }
+      }
+    });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();
