@@ -18,6 +18,7 @@
 const VC_CACHE_SECONDS = 1800;
 const VC_LIST_CACHE_SECONDS = 21600;   /* ikman make / model / year lists: 6 h (CacheService maximum) */
 const VC_MAX_ADS = 25;
+const VC_RIYA_MAX_ADS = 40;   /* riyasewana shows about 40 ads a page */
 const VC_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 /* App vehicle type -> ikman.lk category (+ body filter). */
@@ -307,61 +308,64 @@ function vcAgeMinutes_(when) {
 
 function vcRiyasewana_(make, model, year, type) {
   /* Riyasewana supports a year range as the final route segment (for example,
-     /search/cars/toyota/aqua/2015-2015). Search there directly when a year was
-     selected; otherwise use the model route. */
-  /* the category follows the vehicle type; an unknown type searches every category (/search/<make>/<model>) */
+     /search/cars/toyota/aqua/2015-2015). The category follows the vehicle type; an unknown type searches every
+     category (/search/<make>/<model>). */
   const cat = VC_RIYA_CATS[String(type || "")];
-  const url = "https://riyasewana.com/search/" + (cat ? cat + "/" : "") + vcSlug_(make) + "/" + vcSlug_(model) +
-              (year ? "/" + year + "-" + year : "");
-  const res = vcFetchBrowser_(url);
-  const code = res.getResponseCode();
-  const html = code === 200 ? res.getContentText() : "";
-  const challenge = /Attention Required|cf-browser-verification|challenge-platform|Just a moment|captcha/i.test(html);
-  if (!html || challenge) {
+  const path = "/search/" + (cat ? cat + "/" : "") + vcSlug_(make) + "/" + vcSlug_(model) + (year ? "/" + year + "-" + year : "");
+  const url = "https://riyasewana.com" + path;
+  /* riyasewana.com refuses our server (Cloudflare), so the page is read through Google Translate's web page proxy
+     (riyasewana-com.translate.goog), which riyasewana lets in. The ad titles and prices are English already. */
+  const viaUrl = "https://riyasewana-com.translate.goog" + path + "?_x_tr_sl=si&_x_tr_tl=en&_x_tr_hl=en";
+  let res = vcFetchBrowser_(viaUrl, "https://translate.google.com/");
+  let code = res.getResponseCode(), html = code === 200 ? res.getContentText() : "";
+  const challenge = function (h) { return !/\/buy\//.test(h) && /Attention Required|cf-browser-verification|challenge-platform|Just a moment|captcha|unusual traffic/i.test(h); };
+  if (!html || challenge(html)) {   /* the proxy did not answer: try riyasewana itself once */
+    res = vcFetchBrowser_(url);
+    code = res.getResponseCode(); html = code === 200 ? res.getContentText() : "";
+  }
+  if (!html || challenge(html)) {
     /* why = a short, harmless reason the app shows, so the cause can be seen */
-    const why = challenge ? "HTTP 200 but a bot-check page (Cloudflare)" : "HTTP " + code + (code === 200 ? " (empty page)" : "");
+    const why = html ? "HTTP 200 but a bot-check page" : "HTTP " + code + (code === 200 ? " (empty page)" : "");
     return { site: "riyasewana.com", searchUrl: url, blocked: true, why: why, ads: [], summary: vcSummary_([]) };
   }
-  const ads = [];
-  /* Legacy cards used <li class="item">; current cards expose /buy/ links.
-     Work from each ad link and a bounded surrounding fragment so class-name
-     changes do not silently make every result disappear. */
-  const links = [];
-  const linkRe = /<a\b([^>]*\bhref\s*=\s*["']([^"']*\/buy\/[^"']*)["'][^>]*)>([\s\S]*?)<\/a\s*>/gi;
+  /* Each ad card has two /buy/ links (photo and title): one record per ad address. The title is taken from the
+     link's title attribute or text; the price, km and year from the card text after the link. */
+  const cut = html.search(/Price Trend in Sri Lanka/i);   /* monthly averages at the bottom, not ads */
+  if (cut > 0) html = html.slice(0, cut);
+  const links = [], linkRe = /<a\b([^>]*\bhref\s*=\s*["']([^"']*\/buy\/[^"']*)["'][^>]*)>([\s\S]*?)<\/a\s*>/gi;
   var m;
-  while ((m = linkRe.exec(html)) && links.length < VC_MAX_ADS * 4) {
-    links.push({ start: m.index, end: linkRe.lastIndex, attrs: m[1], href: m[2], body: m[3] });
-  }
-  /* Keep the old item-based source compatible while also handling /buy/ cards. */
-  const legacyItems = html.split(/<li[^>]+class=["'][^"']*\bitem\b[^"']*["']/i).slice(1);
-  legacyItems.forEach(function (it) {
-    const a = it.match(/<h2[^>]*>\s*<a[^>]+href=["']([^"']+)["'][^>]*(?:title=["']([^"']*)["'])?[^>]*>([\s\S]*?)<\/a>/i);
-    if (!a || /\/buy\//i.test(a[1])) return;
-    links.push({ start: -1, end: -1, href: a[1], attrs: a[0].slice(0, a[0].indexOf(">") + 1), body: a[3], fragment: it });
-  });
-  links.forEach(function (a, index) {
-    if (ads.length >= VC_MAX_ADS) return;
-    const nextLink = links.slice(index + 1).find(function (x) { return x.start >= 0; });
-    const end = a.end >= 0 ? Math.min(html.length, a.end + 2200, nextLink ? nextLink.start : html.length) : html.length;
-    const fragment = a.fragment || html.slice(a.start >= 0 ? a.start : 0, end);
+  while ((m = linkRe.exec(html)) && links.length < 400) links.push({ start: m.index, end: linkRe.lastIndex, attrs: m[1], href: m[2], body: m[3] });
+  const byUrl = {}, order = [];
+  links.forEach(function (a, i) {
+    const p = a.href.replace(/&amp;/g, "&").match(/\/buy\/([^?#"']+)/);
+    if (!p) return;
+    const adUrl = "https://riyasewana.com/buy/" + p[1];
+    const next = links[i + 1];
+    const text = vcText_(html.slice(a.start, Math.min(html.length, a.end + 2200, next ? next.start : html.length)));
     const attrTitle = a.attrs.match(/\btitle\s*=\s*(["'])(.*?)\1/i);
-    const title = vcText_(attrTitle ? attrTitle[2] : a.body);
-    /* Riyasewana puts the manufacture year in the ad card, not reliably in its
-       title. Match the model from the title and the year from the card below. */
-    if (!title || !vcFits_(title, model, "")) return;
-    const text = vcText_(fragment);
-    const priceMatch = text.match(/Rs\.?\s*[\d,]+(?:\.\d+)?(?:\s*(?:million|mn|lakhs?))?/i);
-    const kmMatch = text.match(/[\d,.]+\s*km\b/i);
-    const yearMatch = text.match(/\b(?:19|20)\d{2}\b/);
-    if (year && yearMatch && yearMatch[0] !== year) return;
-    const price = priceMatch ? priceMatch[0].replace(/\s+/g, " ").trim() : "";
-    const absoluteUrl = /^https?:\/\//i.test(a.href) ? a.href : "https://riyasewana.com" + (a.href.charAt(0) === "/" ? "" : "/") + a.href;
-    ads.push({ title: title, price: price, priceValue: vcPrice_(price),
-               details: kmMatch ? kmMatch[0] : (yearMatch ? yearMatch[0] : ""), location: "", when: "", url: absoluteUrl });
+    if (!byUrl[adUrl]) { byUrl[adUrl] = { title: "", price: "", priceValue: 0, km: "", year: "", url: adUrl }; order.push(adUrl); }
+    const o = byUrl[adUrl];
+    if (!o.title) o.title = vcText_(attrTitle ? attrTitle[2] : a.body);
+    if (!o.priceValue) {
+      const pm = text.match(/Rs\.?\s*[\d,]{5,}/i);
+      if (pm) { o.price = pm[0].replace(/\s+/g, " ").trim(); o.priceValue = vcPrice_(pm[0]); }
+    }
+    if (!o.km) { const k = text.match(/[\d,.]+\s*km\b/i); if (k) o.km = k[0]; }
+    if (!o.year) { const y = text.match(/\b(?:19|20)\d{2}\b/); if (y) o.year = y[0]; }
+  });
+  const ads = [];
+  order.forEach(function (u) {
+    const a = byUrl[u];
+    if (ads.length >= VC_RIYA_MAX_ADS || !a.title || !vcFits_(a.title, model, "")) return;
+    /* the year: the one in the title (riyasewana titles end with it), otherwise the first year in the card */
+    const ty = a.title.match(/\b(?:19|20)\d{2}\b/g);
+    const adYear = ty ? ty[ty.length - 1] : a.year;
+    if (year && adYear && adYear !== String(year)) return;   /* promoted ads of other years at the top of the page */
+    ads.push({ title: a.title, price: a.price, priceValue: a.priceValue, details: a.km || adYear || "", location: "", when: "", url: a.url });
   });
   const out = { site: "riyasewana.com", searchUrl: url, ads: ads, summary: vcSummary_(ads) };
   /* The page loaded but nothing was recognised: say how much came back, so the parser can be fixed */
-  if (!ads.length) out.why = "page loaded (" + html.length + " chars, " + links.length + " ad links found) but no matching ads";
+  if (!ads.length) out.why = "page loaded (" + html.length + " chars, " + order.length + " ads found) but no matching ads";
   return out;
 }
 

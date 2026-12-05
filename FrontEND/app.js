@@ -2944,15 +2944,9 @@ function runVehicleCheck() {
   btn.textContent = "Checking…";
   /* phone: ikman.lk only (riyasewana needs the whole page copied, which a phone can't do easily),
      unless the riyasewana helper script is installed: then riyasewana is read automatically on any device */
-  const phone = isPhone(), helper = vcRiyaHelper(), riyaOn = !phone || !!helper;
-  /* computer without the helper script: open the same riyasewana search NOW (a tab can only be opened during the
-     click), so the officer clicks "📊 MasterCAL prices" there and the tab closes itself */
+  const phone = isPhone(), helper = vcRiyaHelper(), riyaOn = true;   /* our server reads riyasewana through Google Translate */
   vcLastCheck = { model: model, year: year, grade: grade };
   vcRiyaPending = ""; vcRiyaLast = "";
-  const clicked = !navigator.userActivation || navigator.userActivation.isActive;   /* not when the CR scan runs Check */
-  if (!phone && !helper && clicked) {
-    try { window.open(vcRiyaUrl(document.getElementById("vcType").value, make, model, year), "riyasewanaTab"); } catch (e) {}
-  }
   out.innerHTML = '<p class="vcHint">Checking ikman.lk' + (riyaOn ? ' and riyasewana.com' : '') + '…</p>';
   vcMedian = { ikman: [], riya: [] };
   /* remember what is on the clipboard now: only a NEWER copy (from riyasewana) is picked up automatically */
@@ -2966,7 +2960,7 @@ function runVehicleCheck() {
                       vcSiteHtml(r.ikman, "ikman.lk") + (helper ? '' : vcRiyaSetupHtml());
       const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
       vcMedian.ikman = prices(r.ikman);
-      vcMedian.riya = riyaOn ? prices(r.riyasewana) : [];      /* normally empty: our server cannot read riyasewana */
+      vcMedian.riya = riyaOn ? prices(r.riyasewana) : [];
       vcBindPaste(out);
       vcShowValuation(out);
       if (helper && r.riyasewana && r.riyasewana.blocked && r.riyasewana.searchUrl)
@@ -3027,9 +3021,12 @@ function vcSiteHtml(r, name) {
     ? ' <a href="' + escapeHtml(r.searchUrl) + '" ' + tgt + '>View on ' + escapeHtml(name) + ' ↗</a>' : "";
   let h = '<section class="vcSite"><div class="vcSiteHead"><h3>' + escapeHtml(name) + '</h3>' + link + '</div>';
 
+  if (r.blocked && isPhone()) {   /* phone: only the button to open riyasewana */
+    return h + '<p class="vcHint">' + escapeHtml(name) + ' could not be read just now' + (r.why ? ' <small>(' + escapeHtml(r.why) + ')</small>' : '') + '.</p>' +
+      (r.searchUrl ? '<a class="vcOpenBtn" href="' + escapeHtml(r.searchUrl) + '" ' + tgt + '>Open ' + escapeHtml(name) + ' search ↗</a>' : '') + '</section>';
+  }
   if (r.blocked) {
-    return h + '<p class="vcHint vcPreCalc">' + escapeHtml(name) + ' does not share its data with our server, so the same search opens on the site itself' +
-      (isPhone() ? ':' : ' (in the next tab).') + '</p>' +
+    return h + '<p class="vcHint vcPreCalc">' + escapeHtml(name) + ' could not be read by our server just now' + (r.why ? ' <small>(' + escapeHtml(r.why) + ')</small>' : '') + ', so open the same search on the site itself:</p>' +
       (r.searchUrl ? '<a class="vcOpenBtn vcPreCalc" href="' + escapeHtml(r.searchUrl) + '" ' + tgt + '>Open ' + escapeHtml(name) + ' search ↗</a>' : '') +
       (isPhone() ? '' : '<div class="vcBmBox vcPreCalc"><b>One-click prices:</b> on the riyasewana tab click ' +
         '<a class="vcBm" href="' + escapeHtml(vcRiyaBookmarklet()) + '" title="Drag me to the favorites bar">📊 MasterCAL prices</a>' +
