@@ -641,6 +641,8 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcStats div{ background:var(--result-bg); border:1px solid var(--result-bd); border-radius:10px; padding:8px 10px; }
 .vcStats b{ display:block; font-size:15px; color:var(--ink); }
 .vcStats span{ font-size:12px; color:var(--muted); }
+.vcAdsBox{ margin-top:8px; }
+.vcAdsBox > summary{ cursor:pointer; font-weight:700; font-size:13.5px; color:var(--brand); padding:4px 0; }
 .vcAds{ list-style:none; }
 .vcAds li{ display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:7px 0; border-bottom:1px solid var(--line); font-size:13.5px; }
 .vcAds a{ color:var(--ink); text-decoration:none; font-weight:600; }

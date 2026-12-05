@@ -2957,7 +2957,7 @@ function runVehicleCheck() {
                        vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel"))])
     .then(function (r) {
       out.innerHTML = (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
-                      vcSiteHtml(r.ikman, "ikman.lk") + (helper ? '' : vcRiyaSetupHtml());
+                      vcSiteHtml(r.ikman, "ikman.lk");
       const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
       vcMedian.ikman = prices(r.ikman);
       vcMedian.riya = riyaOn ? prices(r.riyasewana) : [];
@@ -3046,11 +3046,12 @@ function vcSiteHtml(r, name) {
     '<div><b>' + vcRs(s.min) + '</b><span>Lowest price</span></div>' +
     '<div><b>' + vcRs(s.median) + '</b><span>Median price</span></div>' +
     '<div><b>' + vcRs(s.max) + '</b><span>Highest price</span></div></div>';
-  h += '<ul class="vcAds">' + r.ads.map(function (a) {
+  /* the ads list is folded: the four boxes above are the answer, the list is there when someone wants to look */
+  h += '<details class="vcAdsBox"><summary>Show the ' + r.ads.length + ' ' + escapeHtml(name) + ' ads</summary><ul class="vcAds">' + r.ads.map(function (a) {
     return '<li><a href="' + escapeHtml(a.url) + '" target="_blank" rel="noopener">' + escapeHtml(a.title) + '</a>' +
       '<span class="vcPrice">' + escapeHtml(a.price || "-") + '</span>' +
       '<span class="vcMeta">' + escapeHtml([a.details, a.location, a.when].filter(Boolean).join(" · ")) + '</span></li>';
-  }).join("") + '</ul></section>';
+  }).join("") + '</ul></details></section>';
   return h;
 }
 
@@ -3232,26 +3233,6 @@ function vcRiyaData(json) {
   vcShowValuation(out);
 }
 
-/* one-time setup steps, shown under the results while the helper is not installed */
-function vcRiyaSetupHtml() {
-  const link = '<a href="' + VC_RIYA_US_URL + '" target="_blank" rel="noopener"><b>Install the MasterCAL riyasewana script</b></a>';
-  return '<details class="vcRiyaSetup"><summary>📲 Get riyasewana.com prices automatically (one-time setup on each device)</summary>' +
-    '<p><b>Computer (Chrome or Edge)</b></p><ol>' +
-    '<li>Install the free <b>Tampermonkey</b> extension (Chrome Web Store or Edge Add-ons).</li>' +
-    '<li>Chrome only: open <b>chrome://extensions</b> → Tampermonkey → <b>Details</b> → turn on <b>Allow User Scripts</b>.</li>' +
-    '<li>Click ' + link + ' → <b>Install</b>.</li>' +
-    '<li>Reload MasterCAL and press <b>Check</b>.</li></ol>' +
-    '<p><b>Android phone</b> (Chrome on Android cannot use it: use <b>Firefox</b>)</p><ol>' +
-    '<li>Install the <b>Firefox</b> app → menu ⋮ → <b>Extensions</b> → <b>Tampermonkey</b> → Add.</li>' +
-    '<li>Open MasterCAL in Firefox: drcjayawardena.github.io/MasterCAL/standalone/</li>' +
-    '<li>Tap ' + link + ' → <b>Install</b>, then reload MasterCAL.</li></ol>' +
-    '<p><b>iPhone</b></p><ol>' +
-    '<li>Install the free <b>Userscripts</b> app (App Store).</li>' +
-    '<li>Settings → Apps → Safari → Extensions → <b>Userscripts</b> → turn on, allow it on <b>All Websites</b>.</li>' +
-    '<li>In Safari tap ' + link + ' → Userscripts icon (puzzle 🧩 in the address bar) → <b>Install</b>, then reload MasterCAL.</li></ol>' +
-    '<p class="vcHint">It works in MasterCAL opened from the GitHub link (drcjayawardena.github.io/MasterCAL/standalone/), not from the Google (script.google.com) link.</p>' +
-    '</details>';
-}
 
 
 /* =========================================================
