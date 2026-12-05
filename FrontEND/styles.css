@@ -92,7 +92,9 @@ body{
   color:var(--ink); border-radius:7px; cursor:pointer; }
 .shareMenu button:hover{ background:#eef5f0; }
 .shareMenu button[hidden]{ display:none; }
-@media (max-width:640px){ .header .headerTitle{ width:auto; flex:1 1 auto; min-width:0; } .header > div.shareWrap{ width:auto !important; } .shareBtn{ padding:7px 10px; font-size:13px; } }
+.header > div.shareWrap{ width:auto !important; }
+.header > div.headerTitle{ flex:1 1 auto; min-width:0; }
+@media (max-width:640px){ .header .headerTitle{ width:auto; } .shareBtn{ padding:7px 10px; font-size:13px; } }
 .header h1{ font-size:26px; font-weight:700; letter-spacing:.3px; line-height:1.1; }
 .header span{ display:block; font-size:13px; margin-top:4px; opacity:.92; }
 
@@ -110,6 +112,8 @@ body{
   cursor:pointer;
 }
 .tab.active{ background:var(--brand); color:#fff; border-color:var(--brand); }
+/* the gold line under the MasterCAL banner, under every tab too */
+.tab, .tab.active{ border-bottom:3px solid var(--accent); }
 .tab:hover:not(.active){ background:#f2f6f4; }
 
 
