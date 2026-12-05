@@ -180,10 +180,12 @@ function checkVehicle_(make, model, year, grade, type, brandKey, modelKey) {
 }
 
 /* Company valuation guide: sheet "ValGuid" in the master spreadsheet.
-   Columns: VEHICLE TYPE | MAKE | MODEL | YEAR | REG.No. | <valuation date> (one or more value columns, the newest on the right).
-   The year and the registration series may be in either of the two middle columns: the 4-digit 19xx/20xx value is the year.
-   Returns every row of this make + model (all years), with the asked year marked. */
+   Columns: VEHICLE TYPE | MAKE | MODEL | YEAR | REG.No. | VALUATION (more value columns may follow; the rightmost one with a number wins).
+   Returns only the rows of this make + model + year (none when no year is given). An exact model name is preferred
+   over a near one (e.g. "VITZ" before "VITZ RS" when the app asks for Vitz). */
 function vcValGuide_(make, model, year) {
+  year = String(year || "").trim();
+  if (!year) return { rows: [] };
   const sh = master_().getSheetByName("ValGuid");
   if (!sh) return { rows: [] };
   const last = sh.getLastRow(), cols = sh.getLastColumn();
@@ -192,46 +194,29 @@ function vcValGuide_(make, model, year) {
   const vals = sh.getRange(1, 1, last, cols).getValues();
   const norm = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
   const head = disp[0].map(norm);
-  let cMake = head.indexOf("make"), cModel = head.indexOf("model"), cType = head.indexOf("vehicle type");
-  if (cMake < 0) cMake = 1;
-  if (cModel < 0) cModel = 2;
-  /* value columns: everything right of REG.No. / YEAR whose header is not a known label */
-  const known = ["vehicle type", "type", "make", "model", "year", "yom", "reg no", "reg", ""];
+  const col = function (names, dflt) { for (let c = 0; c < cols; c++) if (names.indexOf(head[c]) >= 0) return c; return dflt; };
+  const cMake = col(["make"], 1), cModel = col(["model"], 2), cYear = col(["year", "yom"], 3), cReg = col(["reg no", "reg"], 4);
   const valueCols = [];
-  for (let c = 0; c < cols; c++) if (known.indexOf(head[c]) < 0) valueCols.push(c);
-  const midCols = [];
-  for (let c = 0; c < cols; c++) if (c !== cMake && c !== cModel && c !== cType && valueCols.indexOf(c) < 0 && head[c]) midCols.push(c);
+  for (let c = 0; c < cols; c++) if (c > Math.max(cMake, cModel, cYear, cReg)) valueCols.push(c);
 
   const wMake = norm(make), wModel = norm(model);
-  const modelFits = function (m) {
-    m = norm(m);
-    if (!m) return false;
-    if (m === wModel) return true;
-    const a = m.split(" "), b = wModel.split(" ");
-    const has = function (words, txt) { return words.every(function (w) { return (" " + txt + " ").indexOf(" " + w + " ") >= 0; }); };
-    return has(a, wModel) || has(b, m);
-  };
-  const rows = [];
+  const has = function (words, txt) { return words.every(function (w) { return (" " + txt + " ").indexOf(" " + w + " ") >= 0; }); };
+  const exact = [], near = [];
   for (let r = 1; r < last; r++) {
-    const row = disp[r];
-    if (norm(row[cMake]) !== wMake || !modelFits(row[cModel])) continue;
-    let y = "", reg = "";
-    midCols.forEach(function (c) {
-      const v = String(row[c] || "").trim();
-      if (!y && /^(19|20)\d\d$/.test(v)) y = v; else if (v && !reg) reg = v;
-    });
-    /* the newest value: the rightmost value column that has a number */
-    let value = 0, asOf = "";
+    const row = disp[r], m = norm(row[cModel]);
+    if (norm(row[cMake]) !== wMake || !m || String(row[cYear]).trim() !== year) continue;
+    const isExact = m === wModel;
+    if (!isExact && !has(m.split(" "), wModel) && !has(wModel.split(" "), m)) continue;
+    let value = 0;
     for (let i = valueCols.length - 1; i >= 0; i--) {
       const c = valueCols[i], n = typeof vals[r][c] === "number" ? vals[r][c] : Number(String(row[c]).replace(/[^\d.]/g, ""));
-      if (n > 0) { value = Math.round(n); asOf = disp[0][c]; break; }
+      if (n > 0) { value = Math.round(n); break; }
     }
     if (!value) continue;
-    rows.push({ type: cType >= 0 ? String(row[cType] || "").trim() : "", model: String(row[cModel] || "").trim(),
-                year: y, reg: reg, value: value, asOf: asOf, match: !!(year && y === String(year)) });
+    (isExact ? exact : near).push({ make: String(row[cMake]).trim(), model: String(row[cModel]).trim(), year: year,
+                                    reg: String(row[cReg] || "").trim(), value: value });
   }
-  rows.sort(function (a, b) { return (Number(a.year) || 0) - (Number(b.year) || 0) || a.reg.localeCompare(b.reg); });
-  return { rows: rows.slice(0, 60) };
+  return { rows: (exact.length ? exact : near).slice(0, 10) };
 }
 
 function vcSafe_(fn) {

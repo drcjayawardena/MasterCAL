@@ -2929,32 +2929,15 @@ function vcShowValuation(out) {
 function vcRs(n) { return n ? "Rs " + Number(n).toLocaleString("en-US") : "-"; }
 
 /* COMPANY VALUATION: our own guide (sheet "ValGuid"), shown apart from the ad prices.
-   With a year: that year's value in large; the other years of the model under "Show all years". */
-function vcCompanyHtml(c, year) {
-  if (!c || c.error) return "";
-  const rows = c.rows || [];
-  if (!rows.length)
-    return '<div class="vcCo vcCoNone" id="vcCoBox">Company valuation: this model is not in our valuation guide.</div>';
-  const hit = rows.filter(function (x) { return x.match; });
-  const asOf = rows[0].asOf ? ' <small>(guide of ' + escapeHtml(rows[0].asOf) + ')</small>' : '';
-  const label = function (x) {
-    return escapeHtml([x.year, x.reg ? 'reg. ' + x.reg : '', x.type].filter(Boolean).join(' · '));
-  };
-  const table = function (list) {
-    return '<ul class="vcCoList">' + list.map(function (x) {
-      return '<li' + (x.match ? ' class="vcCoHit"' : '') + '><span>' + label(x) + '</span><b>' + vcRs(x.value) + '</b></li>';
-    }).join("") + '</ul>';
-  };
-  const name = escapeHtml(rows[0].model);
-  if (hit.length) {
-    return '<div class="vcCo" id="vcCoBox"><div><span>Company valuation' + asOf + '</span><b>' + vcRs(hit[0].value) + '</b></div>' +
-      (hit.length > 1 ? table(hit) : '<small>' + name + ' ' + label(hit[0]) + '</small>') +
-      (rows.length > hit.length ? '<details><summary>Show all ' + rows.length + ' rows of ' + name + '</summary>' + table(rows) + '</details>' : '') +
-      '</div>';
-  }
-  return '<div class="vcCo" id="vcCoBox"><div><span>Company valuation' + asOf + '</span></div>' +
-    '<small>' + (year ? year + ' is not in our guide for ' + name + '. The years in the guide:' : 'Our guide for ' + name + ' (enter the Year to see one value):') + '</small>' +
-    table(rows) + '</div>';
+   Only the row of the selected make + model + year; nothing when the guide has no such row. */
+function vcCompanyHtml(c) {
+  const rows = c && !c.error && c.rows || [];
+  if (!rows.length) return "";
+  const label = function (x) { return escapeHtml([x.make, x.model, x.year, x.reg ? 'reg. ' + x.reg : ''].filter(Boolean).join(' ')); };
+  return '<div class="vcCo" id="vcCoBox"><div><span>Company valuation</span><b>' + vcRs(rows[0].value) + '</b></div>' +
+    (rows.length > 1
+      ? '<ul class="vcCoList">' + rows.map(function (x) { return '<li><span>' + label(x) + '</span><b>' + vcRs(x.value) + '</b></li>'; }).join("") + '</ul>'
+      : '<small>' + label(rows[0]) + '</small>') + '</div>';
 }
 
 function runVehicleCheck() {
@@ -2987,7 +2970,7 @@ function runVehicleCheck() {
                        vcKeyOf(document.getElementById("vcMake")), vcKeyOf(document.getElementById("vcModel"))])
     .then(function (r) {
       vcPmSetAds(r);
-      out.innerHTML = vcCompanyHtml(r.company, year) + vcPmBoxHtml() + (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
+      out.innerHTML = vcCompanyHtml(r.company) + vcPmBoxHtml() + (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
                       vcSiteHtml(r.ikman, "ikman.lk");
       const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
       vcMedian.ikman = prices(r.ikman);
