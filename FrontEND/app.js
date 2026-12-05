@@ -3263,6 +3263,7 @@ const VC_CHASSIS = {
     "Corolla": [["NZE121 / ZZE121", 2000, 2006], ["NZE141 / ZRE142", 2006, 2012]],
     "Vios": [["NCP93", 2007, 2013], ["NSP151", 2013, 0]],
     "Pixis": [["LA300A", 2011, 2017]],
+    "TownAce": [["CR41 / CR42 / KR42 / CR52", 1996, 2008], ["S402M / S412M", 2008, 0]],
     "Dyna": [["XZU / LY series", 1999, 0]]
   },
   "Suzuki": {
@@ -3456,57 +3457,123 @@ function vcCrNumbers(s, loose) {
   return out;
 }
 
+/* The English labels printed on the CR (it has two columns, so one OCR line often holds two labels, and the
+   line under it holds both values: "12 Make  13 Country of Origin" / "TOYOTA  JAPAN"). Used to find a field by
+   its label and to know where its value ends. */
+const VC_CR_LABELS = [/registration\s*no/i, /chass?is\s*no/i, /current\s*owner/i, /special\s*notes|conditions\s*\//i, /absolute\s*own/i,
+  /engine\s*n/i, /cylinder\s*cap/i, /class\s*of\s*veh/i, /taxation\s*cl/i, /status\s*when/i, /fuel\s*type/i, /\bmake\b/i,
+  /country\s*of\s*orig/i, /\bmodel\b/i, /manufactur\w*\s*desc/i, /wheel\s*base/i, /over\s*hang/i, /type\s*of\s*body/i,
+  /of\s*manufactur(e|er)\b/i, /\bcolou?r\b/i, /previous\s*own/i, /seating\s*cap/i, /\bweight\b/i, /tyre\s*size/i,
+  /\blength\b|\bwidth\b|\bheight\b/i, /provincial\s*council/i, /first\s*regist/i, /taxes\s*payable/i];
+function vcCrIsLabel(s) { return VC_CR_LABELS.some(function (re) { return re.test(s); }); }
+
+/* the text that belongs to a label: the rest of its line (up to the next label) and the lines under it
+   (up to the next label line). side = "left" / "right" when the label shares its line with another one. */
+function vcCrWindow(lines, re) {
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i], m = re.exec(L);
+    if (!m) continue;
+    const before = L.slice(0, m.index);
+    let after = L.slice(m.index + m[0].length), cut = after.length;
+    VC_CR_LABELS.forEach(function (r) { const k = after.search(r); if (k >= 0 && k < cut) cut = k; });
+    const side = cut < after.length ? "left" : (vcCrIsLabel(before) ? "right" : "");
+    after = after.slice(0, cut);
+    if (side === "left") after = after.replace(/(^|[\s|(\[])\d{1,2}\s*[.):|]?\s*[^A-Za-z0-9]*$/, "");   /* the next column's field number */
+    let next = [];
+    for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+      if (vcCrIsLabel(lines[j])) break;
+      const v = vcCrClean(lines[j]);
+      if (v) next.push(v);
+    }
+    const same = vcCrClean(after);
+    /* label lines one under the other, then their values in the same order ("Make" / "Country of Origin" / TOYOTA / JAPAN) */
+    if (!next.length && i + 1 < lines.length && vcCrIsLabel(lines[i + 1])) {
+      let g0 = i, g1 = i;
+      while (g0 > 0 && vcCrIsLabel(lines[g0 - 1]) && i - g0 < 3) g0--;
+      while (g1 + 1 < lines.length && vcCrIsLabel(lines[g1 + 1]) && g1 - i < 3) g1++;
+      const vals = [];
+      for (let j = g1 + 1; j < lines.length && vals.length < g1 - g0 + 1; j++) {
+        if (vcCrIsLabel(lines[j])) break;
+        const v = vcCrClean(lines[j]);
+        if (v) vals.push(v);
+      }
+      if (vals.length === g1 - g0 + 1) next = [vals[i - g0]];
+    }
+    return { same: same, next: next, side: side, all: [same].concat(next).join("\n") };
+  }
+  return null;
+}
+/* a plain word value under a label (for a make / model we do not list): the left or right part of the line under it */
+const VC_CR_COUNTRIES = /^(japan|india|china|korea|germany|thailand|malaysia|indonesia|uk|england|united|usa|sri|lanka|italy|france|sweden|taiwan|reconditioned|brand|new|used|diesel|petrol|hybrid|electric)$/i;
+function vcCrPlain(w) {
+  if (!w) return "";
+  const v = vcCrPlain1(w);
+  return v.split(" ").some(function (x) { return VC_CR_COUNTRIES.test(x); }) ? "" : v;
+}
+function vcCrPlain1(w) {
+  if (/[A-Za-z]{3,}/.test(w.same) && /^[A-Za-z][A-Za-z0-9 \-]*$/.test(w.same)) return w.same;
+  const line = w.next[0] || "", words = line.split(" ").filter(function (x) { return /^[A-Za-z][A-Za-z0-9\-]+$/.test(x); });
+  if (!words.length) return "";
+  return w.side === "right" ? words[words.length - 1] : w.side === "left" ? words[0] : words.join(" ");
+}
+const vcCrYear = function (s) { const m = /\b(19[5-9]\d|20[0-4]\d)\b/.exec(String(s || "")); return m ? m[1] : ""; };
+
 /* OCR text of a CR book -> { make, model, grade, yom, chassis, engine, how: {...} } */
 function vcCrParse(text) {
   const lines = vcCrLines(text), all = lines.join("\n");
   const how = {};
-  const f12 = vcCrField(lines, 12, /\bmake\b/i);
-  const f13 = vcCrField(lines, 13, /\bmodel\b/i);
-  const f19 = vcCrField(lines, 19, /year\s*of\s*manufactur\w*|\bmanufactur\w*|\by\.?\s?o\.?\s?m\b/i);
+  const wMake = vcCrWindow(lines, /\bmake\b/i), wModel = vcCrWindow(lines, /\bmodel\b/i);
+  const wYom = vcCrWindow(lines, /of\s*manufactur(e|er)\b/i);
+  const wCh = vcCrWindow(lines, /chass?is\s*no\.?|chasis\s*no\.?/i), wEn = vcCrWindow(lines, /engine\s*no\.?/i);
+  /* field numbers: only when the label could not be read */
+  const f12 = wMake ? "" : vcCrField(lines, 12, /\bmake\b/i);
+  const f14 = wModel ? "" : vcCrField(lines, 14, /\bmodel\b/i);
+  const f19 = wYom ? "" : vcCrField(lines, 19, /of\s*manufactur(e|er)\b/i);
 
-  /* chassis / engine number: from their labels, else any "CODE-123456" in the text */
-  const lab = function (re) {
-    for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) {
-      const n = vcCrNumbers(lines[i].slice(lines[i].search(re)).replace(re, " "), true).concat(vcCrNumbers(lines[i + 1] || ""));
-      if (n.length) return n[0];
-    }
-    return null;
+  /* chassis / engine number: under their labels (right / left column), else any "CODE-123456" in the text */
+  const fromWin = function (w) {
+    if (!w) return null;
+    const a = vcCrNumbers(w.same, true), b = vcCrNumbers(w.next.join(" "));
+    if (a.length) return a[0];
+    if (!b.length) return null;
+    return w.side === "right" ? b[b.length - 1] : b[0];
   };
-  let chassis = lab(/chass?is|chasis|frame/i), engine = lab(/engine|motor/i);
+  let chassis = fromWin(wCh), engine = fromWin(wEn);
   const nums = vcCrNumbers(all);
   if (!chassis) chassis = nums.filter(function (x) { return vcCrCodes(x.code).length && (!engine || x.full !== engine.full); })[0] || null;
   if (!engine) engine = nums.filter(function (x) { return (!chassis || x.full !== chassis.full); })[0] || null;
 
-  /* YOM: field 19 */
-  const ym = /\b(19[5-9]\d|20[0-4]\d)\b/.exec(f19);
-  const yom = ym ? ym[1] : "";
+  /* YOM: Year of Manufacture (field 19) */
+  const yom = vcCrYear(wYom ? (wYom.side === "right" ? wYom.next.map(function (l) { return l.split(" ").slice(-2).join(" "); }).join(" ") + " " + wYom.all : wYom.all) : f19) || vcCrYear(vcCrField(lines, 19, /of\s*manufactur(e|er)\b/i));
 
-  /* Make: field 12 (a known make), else the make of the chassis code, else any known make in the text */
+  /* Make: under "Make" (a known make), else the make of the chassis code, else any known make in the text */
   let codeHits = chassis ? vcCrCodes(chassis.code) : [];
-  let make = vcCrMake(f12);
-  if (make) how.make = "CR field 12";
+  const makeTxt = wMake ? wMake.all : f12;
+  let make = vcCrMake(makeTxt);
+  if (make) how.make = "CR: Make";
   else if (codeHits.length) { make = codeHits[0].make; how.make = "chassis code " + chassis.code; }
-  else if (f12 && /[A-Za-z]{2,}/.test(f12)) { make = vcCrTitle(f12.split(" ")[0]); how.make = "CR field 12"; }
   else if ((make = vcCrMake(all))) how.make = "CR text";
+  else if ((make = vcCrTitle(wMake ? vcCrPlain(wMake) : (f12.split(" ")[0] || "")))) how.make = "CR: Make (not in our list)";
   if (make) codeHits = codeHits.filter(function (h) { return h.make === make; });
   if (yom && codeHits.length > 1) {
     const y = Number(yom), inYear = codeHits.filter(function (h) { return y >= h.from - 1 && (!h.to || y <= h.to + 1); });
     if (inYear.length) codeHits = inYear;
   }
 
-  /* Model: field 13, else the model of the chassis code (field 13 sometimes holds only a code) */
-  let model = vcCrModel(make, f13), grade = "";
-  if (model) how.model = "CR field 13";
+  /* Model: under "Model", else the model of the chassis code (the Model box sometimes holds only a code) */
+  const modelTxt = wModel ? wModel.all : f14;
+  let model = vcCrModel(make, modelTxt), grade = "";
+  if (model) how.model = "CR: Model";
   else {
-    const codeIn13 = vcCrNumbers(f13 + "-000000")[0];
-    const hits13 = codeIn13 ? vcCrCodes(codeIn13.code).filter(function (h) { return !make || h.make === make; }) : [];
+    const codeInModel = vcCrNumbers(String(modelTxt).replace(/\s+/g, " ") + "-000000")[0];
+    const hitsM = codeInModel ? vcCrCodes(codeInModel.code).filter(function (h) { return !make || h.make === make; }) : [];
     if (codeHits.length) {
-      const named = codeHits.filter(function (h) { return vcCrModel(make, f13 + " " + all) === h.model; });
+      const named = codeHits.filter(function (h) { return vcCrModel(make, all) === h.model; });
       const h = named[0] || codeHits[0];
       model = h.model; how.model = "chassis code " + chassis.code + (codeHits.length > 1 && !named.length ? " (also: " + codeHits.slice(1).map(function (x) { return x.model; }).join(", ") + ")" : "");
       if (h.note) grade = h.note;
-    } else if (hits13.length) { model = hits13[0].model; how.model = "code " + codeIn13.code + " in field 13"; if (hits13[0].note) grade = hits13[0].note; }
-    else if (f13 && /[A-Za-z]{2,}/.test(f13)) { model = vcCrTitle(f13); how.model = "CR field 13 (not in our list)"; }
+    } else if (hitsM.length) { model = hitsM[0].model; how.model = "code " + codeInModel.code + " in the Model box"; if (hitsM[0].note) grade = hitsM[0].note; }
+    else if ((model = vcCrTitle(wModel ? vcCrPlain(wModel) : (/^[A-Za-z][A-Za-z0-9 \-]+$/.test(f14) ? f14 : "")))) how.model = "CR: Model (not in our list)";
   }
   /* Grade: only what the codes tell; blank when it cannot be known */
   const grades = (VC_GRADES[make] || {})[model] || [];
@@ -3518,7 +3585,7 @@ function vcCrParse(text) {
     if (grade) how.grade = "chassis / engine code";
   }
   return { make: make, model: model, grade: grade, yom: yom, chassis: chassis ? chassis.full : "", engine: engine ? engine.full : "",
-           raw: { f12: f12, f13: f13, f19: f19 }, how: how };
+           how: how };
 }
 
 /* photo -> JPEG (at most 2000 px, enough for OCR and small to send); a PDF is sent as it is */
