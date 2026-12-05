@@ -4232,7 +4232,7 @@ function setupCrScan() {
    Each period is calculated by the normal calculator (same rules as the screen), then the
    current inputs are calculated again so the screen is unchanged.
 ========================================================= */
-var cmpLast = null;   /* { key, rows: [[period, rental, totalPaid]] } */
+var cmpLast = null;   /* { key, rows: [[period, rental, totalPaid, initialCharges]] } */
 var cmpHidden = true;  /* hidden (HIDE pressed, or not opened yet): the table is off the screen and not added to the PDF */
 
 /* Bottom of the Charges Calculation card: choose COMPARE TABLE or MAX FACILITY (Standalone app) and SHOW / HIDE it.
@@ -4324,8 +4324,10 @@ async function comparePeriods(btn) {
       try {
         const r = await api("calcInputs", [d]);
         const o = (r && r.outputs) || {};
-        rows.push([periods[i], o.monthlyRental || "-", o.totalPaid || "-"]);
-      } catch (e) { rows.push([periods[i], "-", "-"]); }
+        /* initial charges = the Total Charges of the Charges Calculation card (they can change with the period) */
+        const ch = Array.isArray(o.charges) && o.charges[0] ? o.charges[0][2] : "";
+        rows.push([periods[i], o.monthlyRental || "-", o.totalPaid || "-", ch || "-"]);
+      } catch (e) { rows.push([periods[i], "-", "-", "-"]); }
     }
   } finally {
     /* the sheet now holds the last period: calculate the current inputs again */
@@ -4348,9 +4350,9 @@ async function comparePeriods(btn) {
     });
     return notes.length ? '<div class="cmpNote">Bullet ' + escapeHtml(notes.join(", ")) + '</div>' : "";
   };
-  out.innerHTML = '<table class="cmpTable"><thead><tr><th>Period</th><th>Monthly Rental</th><th>Total Paid</th></tr></thead><tbody>' +
+  out.innerHTML = '<table class="cmpTable"><thead><tr><th>Period</th><th>Monthly Rental</th><th>Initial Charges</th><th>Total Paid</th></tr></thead><tbody>' +
     rows.map(function (r) {
-      return '<tr' + (r[0] === cur ? ' class="cur"' : '') + '><td>' + r[0] + ' months' + beyond(r[0]) + '</td><td>' + escapeHtml(r[1]) + '</td><td>' + escapeHtml(r[2]) + '</td></tr>';
+      return '<tr' + (r[0] === cur ? ' class="cur"' : '') + '><td>' + r[0] + ' months' + beyond(r[0]) + '</td><td>' + escapeHtml(r[1]) + '</td><td>' + escapeHtml(r[3] || "-") + '</td><td>' + escapeHtml(r[2]) + '</td></tr>';
     }).join("") + '</tbody></table>' +
     (hasBullet ? '<p class="vcHint">Including the bullet payments (' + hasBullet + ').</p>' : '') +
     '<p class="vcHint">This table is added to the PDF quotation.</p>';
@@ -4869,8 +4871,9 @@ function quotePageHtml(q, lang) {
   const cmp = q.kind === "vehicle" ? cmpRowsNow() : null;
   if (cmp) {
     h += '<h2>' + escapeHtml(T.compare) + '</h2><table class="qtCmp"><tr><th>' + escapeHtml(T.cPeriod) + '</th><th>' + escapeHtml(T.cRental) +
-      '</th><th>' + escapeHtml(T.cTotal) + '</th></tr>' + cmp.map(function (r) {
-        return '<tr><td>' + r[0] + ' ' + escapeHtml(T.months) + '</td><td>Rs ' + escapeHtml(r[1]) + '</td><td>Rs ' + escapeHtml(r[2]) + '</td></tr>';
+      '</th><th>' + escapeHtml(T.initial) + '</th><th>' + escapeHtml(T.cTotal) + '</th></tr>' + cmp.map(function (r) {
+        return '<tr><td>' + r[0] + ' ' + escapeHtml(T.months) + '</td><td>Rs ' + escapeHtml(r[1]) + '</td><td>' + (r[3] && r[3] !== "-" ? 'Rs ' + escapeHtml(r[3]) : '-') +
+          '</td><td>Rs ' + escapeHtml(r[2]) + '</td></tr>';
       }).join("") + '</table>';
   }
   h += '<p class="qtNote">' + escapeHtml(T.note(tel ? localPhone(tel) : "")) + '</p>' +
