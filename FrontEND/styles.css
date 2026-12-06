@@ -954,3 +954,9 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .vcFold.folded .vcStats,
 .vcFold.folded .vcAdsBox{ display:none; }
 .vcFold.folded .vcSiteHead{ margin-bottom:0; }
+/* Estimated market value on a phone: the explanation in words is folded; tap the value line to open it */
+.vcValFold > div{ cursor:pointer; user-select:none; }
+.vcValFold > div span{ display:inline-flex; align-items:center; gap:8px; }
+.vcValFold > div span::before{ content:""; width:7px; height:7px; border:solid #1b5e20; border-width:0 3px 3px 0; transform:rotate(45deg); margin-bottom:3px; transition:transform .15s; }
+.vcValFold.folded > div span::before{ transform:rotate(-45deg); margin-bottom:0; }
+.vcValFold.folded small{ display:none; }

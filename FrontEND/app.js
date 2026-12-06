@@ -3168,7 +3168,8 @@ function vcShowValuation(out) {
   const riyaTip = !vcMedian.riya.length && out.querySelector("#vcPasteBtn") ? " Calculate the riyasewana prices below to include riyasewana.com." : "";
   const co = out.querySelector("#vcCoBox");   /* the company valuation stays on top */
   (co || out).insertAdjacentHTML(co ? "afterend" : "afterbegin",
-    '<div class="vcVal" id="vcValBox"><div><span>Estimated market value</span><b>' + vcRs(v.value) + '</b></div>' +
+    '<div class="vcVal' + (mcFoldable() ? ' vcValFold folded' : '') + '" id="vcValBox"><div' +
+    (mcFoldable() ? ' role="button" tabindex="0" aria-expanded="false"' : '') + '><span>Estimated market value</span><b>' + vcRs(v.value) + '</b></div>' +
     '<small>' + (v.parts.length > 1 ? 'Median of all ' + v.n + ' ad prices (' + from + '), rounded to the nearest Rs 10,000.'
                                     : 'Median of the ' + v.n + ' ' + v.parts[0][0] + ' ad prices only.') + riyaTip +
     (v.lo ? '<span class="vcRange">Most ads: <b>' + vcRs(v.lo) + ' – ' + vcRs(v.hi) + '</b> (the middle half of the ad prices)</span>' : '') +
@@ -3199,20 +3200,21 @@ function vcClearResults() {
   if (out) out.innerHTML = '<p class="vcHint">Select the make, model and year, then tap <b>Check</b> to see a price summary of current ads on ikman.lk and riyasewana.com.</p>';
 }
 
-/* Market tab on a phone: tap a folded site box's heading (not its "View on" link) to open / fold it. */
+/* Market tab on a phone: tap a folded site box's heading (not its "View on" link), or the Estimated market value
+   line (its explanation in words is folded), to open / fold it. */
 function vcSetupFold() {
   const out = document.getElementById("vcOut");
   if (!out || out.dataset.fold) return;
   out.dataset.fold = "1";
   const flip = function (e) {
-    const head = e.target.closest && e.target.closest(".vcFold .vcSiteHead");
+    const head = e.target.closest && e.target.closest(".vcFold .vcSiteHead, .vcValFold > div");
     if (!head || e.target.closest("a")) return;
     if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
-    const box = head.closest(".vcFold");
+    const box = head.closest(".vcFold, .vcValFold");
     const folded = box.classList.toggle("folded");
-    const h3 = head.querySelector("h3");
-    if (h3) h3.setAttribute("aria-expanded", folded ? "false" : "true");
+    const btn = head.querySelector("h3") || head;
+    btn.setAttribute("aria-expanded", folded ? "false" : "true");
   };
   out.addEventListener("click", flip);
   out.addEventListener("keydown", flip);
