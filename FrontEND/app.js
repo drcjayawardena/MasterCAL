@@ -242,8 +242,8 @@ function init() {
    title opens / folds it. On a computer (or a wide screen) nothing changes.
    4W: Payment Detail (the Monthly Rental stays visible), Rental with Residual (Residual Rental visible), Charges Calculation
    (Total Charges visible; its COMPARE TABLE / EARLY SETTLEMENT bar folds) and Send quotation via WhatsApp.
-   3W / BIKE: Valuation & Exposure (the MAKE / VEHICLE NO, or MAKE / MODEL / YEAR fields and Max Facility Value;
-   LTV and CF Valuation folded), Payment Detail (Monthly Rental visible), Initial Charges (Total Charges visible) and
+   3W / BIKE: Valuation & Exposure (the MAKE / VEHICLE NO, or MAKE / MODEL / YEAR fields, CF Valuation and
+   Max Facility Value; LTV folded), Payment Detail (Monthly Rental visible), Initial Charges (Total Charges visible) and
    Send quotation via WhatsApp. Market: the ikman.lk / riyasewana.com price boxes (vcSiteHtml, vcSetupFold)
    (their cards are built later, in build3W / buildBike). */
 function mcFoldable() {
@@ -1946,7 +1946,7 @@ function build3W(data) {
   chargesInput.appendChild(twField("B23", data));
   charges.appendChild(chargesInput);
   grid.appendChild(charges);
-  if (mcFoldable()) { foldCard(valuation, "foldVal"); foldKeepRow(valuation, "_maxFacility"); foldCard(payment, "foldPay"); foldCard(charges, "foldPay"); }
+  if (mcFoldable()) { foldCard(valuation, "foldVal"); foldKeepRow(valuation, "_maxFacility"); foldKeepRow(valuation, "_cfValuation"); foldCard(payment, "foldPay"); foldCard(charges, "foldPay"); }
 }
 
 var tw_lastData = null;   /* keep the latest 3W payload for the schedule */
@@ -2340,7 +2340,7 @@ function buildBike() {
   chargesInput.appendChild(bkField("B21"));
   charges.appendChild(chargesInput);
   grid.appendChild(charges);
-  if (mcFoldable()) { foldCard(valuation, "foldVal"); foldKeepRow(valuation, "_maxFacility"); foldCard(payment, "foldPay"); foldCard(charges, "foldPay"); }
+  if (mcFoldable()) { foldCard(valuation, "foldVal"); foldKeepRow(valuation, "_maxFacility"); foldKeepRow(valuation, "_cfValuation"); foldCard(payment, "foldPay"); foldCard(charges, "foldPay"); }
 }
 
 /* Two-card tabs: push the right card's MONTHLY RENTAL block down so its tile
