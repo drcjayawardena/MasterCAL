@@ -929,7 +929,9 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .paymentCard.folded .bigValue,
 .foldPay.folded .bigValue{ margin-bottom:0; }
 .tw-card.foldPay.folded > :not(.cardTitle):not(.tw-bigrow){ display:none; }
-.residualCard.folded .bulk > :not(.cardTitle){ display:none; }
+.residualCard.folded .bulk > :not(.cardTitle):not(.tw-bigrow){ display:none; }
+.residualCard.folded .tw-bigrow,
+.residualCard.folded .bigValue{ margin-bottom:0; }
 #chargesSection.folded > :not(.cardTitle):not(.tw-bigrow){ display:none; }
 #chargesSection.folded .tw-bigrow,
 #chargesSection.folded .bigValue{ margin-bottom:0; }
@@ -938,5 +940,6 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .waQuote.folded .waQuoteTitle{ margin-bottom:0; }
 .mcFold.folded .cardTitle{ margin-bottom:0; border-bottom:0; padding-bottom:0; }
 .paymentCard.folded .cardTitle,
+.residualCard.folded .cardTitle,
 #chargesSection.folded .cardTitle,
 .foldPay.folded .cardTitle{ margin-bottom:10px; }

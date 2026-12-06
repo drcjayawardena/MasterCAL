@@ -239,7 +239,7 @@ function init() {
 
 /* On a phone the result cards open folded, so the screen is not one long scroll; tapping a card's
    title opens / folds it. On a computer (or a wide screen) nothing changes.
-   4W: Payment Detail (the Monthly Rental stays visible), Rental with Residual, Charges Calculation
+   4W: Payment Detail (the Monthly Rental stays visible), Rental with Residual (Residual Rental visible), Charges Calculation
    (Total Charges visible; its COMPARE TABLE / EARLY SETTLEMENT bar folds) and Send quotation via WhatsApp.
    3W / BIKE: Payment Detail (Monthly Rental visible), Initial Charges (Total Charges visible) and
    Send quotation via WhatsApp
