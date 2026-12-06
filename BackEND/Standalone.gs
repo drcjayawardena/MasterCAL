@@ -9,7 +9,7 @@
  ******************************************************/
 
 var SA_STORE_SHEET = "_SA_STORE";
-var SA_SKIP_SHEETS = { "USERS": 1, "APPROVED_USERS": 1, "Formula Dump": 1, "_SA_STORE": 1 };
+var SA_SKIP_SHEETS = { "USERS": 1, "APPROVED_USERS": 1, "Formula Dump": 1, "_SA_STORE": 1, "_RATES_LOG": 1 };
 var SA_TEMPLATE_URL = "https://raw.githubusercontent.com/drcjayawardena/MasterCAL/main/Standalone/template/MasterCAL_Standalone_template.html";
 var SA_APP_FILE = "online_app.html", SA_MODEL_FILE = "online_model.json";
 var SA_PAGES_URL = "https://drcjayawardena.github.io/MasterCAL/standalone/";

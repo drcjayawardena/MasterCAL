@@ -383,7 +383,8 @@
     api("adminRatesSave", [list.map(function (c) { return { id: c.id, value: c.value, old: c.old }; })]).then(function (r) {
       saving = false; edits = {};
       if (r && r.rates) { rates = r.rates; buildMeta(); }
-      ratesMsg = "Saved ✅ " + list.length + " change(s). " + (r && r.published ? "App updated — staff get the new rates the next time they open it." : "Press 🔄 Update app to send the new rates to staff.");
+      ratesMsg = "Saved ✅ " + list.length + " change(s). " + (r && r.published ? "App updated — staff get the new rates the next time they open it." :
+        "The app was NOT updated yet" + (r && r.publishError ? " (" + r.publishError + ")" : "") + ": press 🔄 Update app to send the new rates to staff.");
       renderRates();
     }).catch(function (e) { saving = false; ratesMsg = "Save failed: " + (e.message || "unknown error") + " — nothing was changed."; renderRates(); });
   }

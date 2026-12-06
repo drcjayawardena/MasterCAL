@@ -54,6 +54,12 @@ function doPost(e) {
       const a = body.args || [];
       return json_({ ok: true, data: action === "adminReset" ? adminResetDecide_(a[0], !!a[1]) : standaloneSetRole_(access.who.key, a[0], !!a[1]) });
     }
+    /* Admin tab "Rates & Charges" (Rates.gs): read / change the rates in the master sheet */
+    if (action === "adminRates" || action === "adminRatesSave") {
+      if (!isAdmin_(access.who.key)) return json_({ ok: false, error: "Administrators only." });
+      const a = body.args || [];
+      return json_({ ok: true, data: action === "adminRates" ? adminRates_() : adminRatesSave_(access.who.key, a[0]) });
+    }
     /* Admin tab "Update app" button = Sheet menu "Publish Standalone app" (same code, runs as the deploying account). */
     if (action === "adminPublish") {
       if (!isAdmin_(access.who.key)) return json_({ ok: false, error: "Administrators only." });

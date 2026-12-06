@@ -53,11 +53,11 @@ function getUserCopiesFolder_() {
 
 const MASTER_VER_KEY = "MASTER_VER";
 /* Master tabs that change by themselves / are not part of the calculator. */
-const MASTER_IGNORE_SHEETS = ["USERS", "APPROVED_USERS", "Formula Dump"];
+const MASTER_IGNORE_SHEETS = ["USERS", "APPROVED_USERS", "Formula Dump", "_RATES_LOG"];
 
 /* Tabs that hold OTHER PEOPLE'S data (phone numbers, e-mails, password hashes). They exist in the
    master, but a user's copy must never carry them: the copy is that user's own workspace. */
-const PRIVATE_SHEETS = ["USERS", "APPROVED_USERS"];
+const PRIVATE_SHEETS = ["USERS", "APPROVED_USERS", "_RATES_LOG"];
 
 /* SPEED: every request needs to know "which copy is mine, and is it up to date?". That used to read
    ALL Script Properties (it grows with every user). Now ONE cache read answers it (master stamp +
