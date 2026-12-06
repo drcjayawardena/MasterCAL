@@ -1937,7 +1937,7 @@ function build3W(data) {
   const rental = document.createElement("div");
   rental.className = "tw-card";
   rental.innerHTML = '<div class="cardTitle">Rental Calculation</div>';
-  ["B10", "B11", "B12", "B13", "B14", "B15"].forEach(function (cell) { rental.appendChild(twField(cell, data)); });
+  ["B10", "B11", "B12", "B13", "B15", "B14"].forEach(function (cell) { rental.appendChild(twField(cell, data)); });
   grid.appendChild(rental);
 
   const charges = document.createElement("div");
@@ -2333,7 +2333,7 @@ function buildBike() {
   const rental = document.createElement("div");
   rental.className = "tw-card";
   rental.innerHTML = '<div class="cardTitle">Rental Calculation</div>';
-  ["B7", "B8", "B9", "B10", "B11", "B12"].forEach(function (cell) { rental.appendChild(bkField(cell)); });
+  ["B7", "B8", "B9", "B10", "B12", "B11"].forEach(function (cell) { rental.appendChild(bkField(cell)); });
   grid.appendChild(rental);
 
   const charges = document.createElement("div");
