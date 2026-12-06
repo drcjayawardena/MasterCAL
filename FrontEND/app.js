@@ -229,11 +229,37 @@ function init() {
   setupBudget();
   setupSettlement();
   setupWhatsAppQuotes();
+  setupFoldCards();
 
   /* Gate: log in before doing anything. */
   if (!getToken()) { showLogin(); return; }
 
   loadApp();
+}
+
+/* 4W on a phone: Payment Detail, Rental with Residual and Charges Calculation open folded, so the
+   screen is not one long scroll. Payment Detail still shows the Monthly Rental; tapping a card's
+   title opens / folds it. The COMPARE TABLE / EARLY SETTLEMENT tools under Charges stay visible.
+   On a computer (or a wide screen) nothing changes. */
+function setupFoldCards() {
+  if (!(isPhone() || window.innerWidth <= 760)) return;
+  [".paymentCard", ".residualCard", "#chargesSection"].forEach(function (sel) {
+    const card = document.querySelector(sel);
+    const title = card && card.querySelector(".cardTitle");
+    if (!title || card.classList.contains("mcFold")) return;
+    card.classList.add("mcFold", "folded");
+    title.setAttribute("role", "button");
+    title.setAttribute("tabindex", "0");
+    title.setAttribute("aria-expanded", "false");
+    const flip = function () {
+      const folded = card.classList.toggle("folded");
+      title.setAttribute("aria-expanded", folded ? "false" : "true");
+    };
+    title.addEventListener("click", flip);
+    title.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); }
+    });
+  });
 }
 
 function loadApp() {

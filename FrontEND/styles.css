@@ -916,3 +916,15 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
   .paymentColumn .summaryColumn.residualCard{ flex:1 1 auto; overflow:visible; }
 }
 @media (max-width:640px){ .vehicleScheduleToggleRow .rsMode{ min-width:0; max-width:50%; font-size:13px; padding:0 6px; } }
+
+/* ---------- 4W cards folded on a phone (setupFoldCards in app.js) ---------- */
+.mcFold .cardTitle{ cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; user-select:none; }
+.mcFold .cardTitle::after{ content:""; flex:0 0 auto; width:9px; height:9px; margin-right:6px; border:solid var(--brand); border-width:0 3px 3px 0; transform:rotate(45deg); transition:transform .15s; }
+.mcFold.folded .cardTitle::after{ transform:rotate(-45deg); }
+.paymentCard.folded .summaryTable{ display:none; }
+.paymentCard.folded .tw-bigrow{ margin-bottom:0; }
+.paymentCard.folded .bigValue{ margin-bottom:0; }
+.residualCard.folded .bulk > :not(.cardTitle){ display:none; }
+#chargesSection.folded > :not(.cardTitle):not(.cmpBox){ display:none; }
+.mcFold.folded .cardTitle{ margin-bottom:0; border-bottom:0; padding-bottom:0; }
+.paymentCard.folded .cardTitle{ margin-bottom:10px; }
