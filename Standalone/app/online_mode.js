@@ -33,11 +33,41 @@
     "#adminPanel .adPubTxt b{display:block;font-size:14px;color:#1c5e3a;margin-bottom:2px}#adminPanel .adPub button.ab{padding:9px 16px;margin:0}" +
     "#adminPanel .adPubMsg{flex-basis:100%;font-size:13px;color:#c62828}#adminPanel .adPubMsg:empty{display:none}" +
     "#adminPanel .adPubMsg.ok{color:#1c5e3a}#adminPanel .adPubMsg button,#adminPanel .adPubMsg a{margin:6px 10px 0 0;font-size:13px}" +
-    "#adminPanel .adQuick button.ab{padding:8px 14px;margin:0}#adminPanel button.ab:disabled{opacity:.6;cursor:default}";
+    "#adminPanel .adQuick button.ab{padding:8px 14px;margin:0}#adminPanel button.ab:disabled{opacity:.6;cursor:default}" +
+    /* Users | Rates & Charges switch */
+    "#adminPanel .adView{display:flex;gap:8px;margin-bottom:12px}#adminPanel .adView button{flex:1 1 0;height:42px;border:1px solid #1c5e3a;border-radius:8px;background:#fff;color:#1c5e3a;font-weight:700;font-size:14px;cursor:pointer}" +
+    "#adminPanel .adView button.on{background:#1c5e3a;color:#fff}" +
+    /* Rates & Charges */
+    "#adminPanel .rcCard{background:#fff;border:1px solid #d5dbe3;border-radius:10px;padding:14px;margin-bottom:12px}" +
+    "#adminPanel .rcCard h3{margin:0 0 10px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:#1c5e3a;border-bottom:2px solid #eef1f5;padding-bottom:8px}" +
+    "#adminPanel .rcPick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}#adminPanel .rcPick b{font-size:13px;color:#1c5e3a}#adminPanel .rcPick select{flex:1 1 200px;max-width:340px}" +
+    "#adminPanel .rcGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 16px}" +
+    "#adminPanel .rcF{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #f1f3f6}" +
+    "#adminPanel .rcF label{flex:1 1 auto;font-size:12px;font-weight:700;color:#445;text-transform:uppercase}" +
+    "#adminPanel .rcF .rcIn{flex:0 0 150px;display:flex;align-items:center;gap:4px}#adminPanel .rcF input,#adminPanel .rcF select{width:100%;text-align:right}" +
+    "#adminPanel .rcF .u{font-size:12px;color:#778;width:14px}#adminPanel .rcF .rcIn.wide{flex-basis:230px}" +
+    "#adminPanel td .rcIn{width:160px}#adminPanel td .rcWas{text-align:left}#adminPanel td .rcIn input{width:100%}" +
+    "#adminPanel .rcF.chg input,#adminPanel .rcF.chg select,#adminPanel td.chg input{background:#fff6d6;border-color:#d9b24c}" +
+    "#adminPanel .rcWas{display:block;font-size:11px;color:#8a6100;text-align:right}" +
+    "#adminPanel .rcF.lock input{background:#f3f4f6;color:#778}#adminPanel .rcLock{font-size:11px;color:#778}" +
+    "#adminPanel .rcCard table{min-width:0}#adminPanel .rcCard td input{width:140px;text-align:right}" +
+    "#adminPanel .rcBar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;margin:0 -4px 12px;background:#1c5e3a;color:#fff;border-radius:10px;z-index:5}" +
+    "#adminPanel .rcBar span{flex:1 1 160px;font-weight:700}#adminPanel .rcBar button{height:38px;padding:0 14px;border-radius:8px;font-weight:700;cursor:pointer;border:1px solid #fff}" +
+    "#adminPanel .rcBar .go{background:#f0b429;color:#1b1b1b;border-color:#f0b429}#adminPanel .rcBar .no{background:transparent;color:#fff}" +
+    "#rcModal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}" +
+    "#rcModal .box{background:#fff;border-radius:12px;max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:18px}" +
+    "#rcModal h3{margin:0 0 4px;color:#1c5e3a}#rcModal p{margin:0 0 12px;font-size:13px;color:#556}" +
+    "#rcModal table{width:100%;border-collapse:collapse;font-size:13px}#rcModal th{background:#1c5e3a;color:#fff;text-align:left;padding:7px 8px;font-size:11px;text-transform:uppercase}" +
+    "#rcModal td{padding:7px 8px;border-bottom:1px solid #eef1f5}#rcModal td.o{color:#c62828;text-decoration:line-through}#rcModal td.n{color:#1c5e3a;font-weight:700}" +
+    "#rcModal .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}#rcModal .btns button{height:40px;padding:0 16px;border-radius:8px;font-weight:700;cursor:pointer}" +
+    "#rcModal .btns .go{background:#1c5e3a;color:#fff;border:0}#rcModal .btns .no{background:#fff;border:1px solid #c9d1db}" +
+    "#adminPanel .rcLog td{font-size:12px}#adminPanel .rcLog td.o{color:#c62828}#adminPanel .rcLog td.n{color:#1c5e3a;font-weight:700}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   var tab = document.querySelector('.tab[data-tab=admin]'), panel = document.getElementById("adminPanel");
   var users = [], filter = "WAITING", q = "", pub = { busy: false, ok: false, text: "" }, sheetUrl = "";
+  /* Rates & Charges: rates = data from the server (adminRates), edits = { id: new value } not saved yet */
+  var view = "users", rates = null, ratesMsg = "", product = "", edits = {}, saving = false;
 
   var FILTERS = { WAITING: "Waiting (new + resets)", PENDING: "New (pending)", RESET: "Reset requests", APPROVED: "Approved",
                   ADMIN: "Admins", BLOCKED: "Blocked", ALL: "All users" };
@@ -76,6 +106,10 @@
       pubMsg.appendChild(el("button", { className: "ref", type: "button", text: "Reload this page", on: ["click", function () { location.reload(); }] }));
     }
     panel.appendChild(el("div", { className: "adPub" }, pubKids.concat([pubMsg])));
+    panel.appendChild(el("div", { className: "adView" }, [
+      el("button", { type: "button", className: view === "users" ? "on" : "", text: "👥 Users", on: ["click", function () { view = "users"; render(); }] }),
+      el("button", { type: "button", className: view === "rates" ? "on" : "", text: "💰 Rates & Charges", on: ["click", function () { view = "rates"; if (!rates) loadRates(); render(); }] })]));
+    if (view === "rates") { renderRates(); return; }
     var sel = el("select", { on: ["change", function () { filter = this.value; render(); }] },
       ["WAITING", "PENDING", "RESET", "APPROVED", "ADMIN", "BLOCKED", "ALL"].map(function (v) { var o = el("option", { value: v, text: FILTERS[v] }); if (v === filter) o.selected = true; return o; }));
     var search = el("input", { type: "search", placeholder: "Search name / number", value: q, on: ["input", function () { q = this.value; renderRows(); }] });
@@ -203,6 +237,161 @@
       }).catch(function () { if (tries < 9) waitPublished(started, tries + 1); });
     }, 10000);
   }
+  /* ---------- Rates & Charges ----------
+     Server (adminRates):
+       fields:   [{col:"BA", label, t, group:"max"|"cap"|"cat", opts?}]       product table CALCULATOR_TEMPLATE AY:BL
+       products: [{name, row, cells:{BA:{v, lock}, ...}}]
+       service:  [{row, cat, AS:{v,lock}, AT:{v,lock}}]                     minimum service charge slabs AR:AT
+       charges:  [{row, cat, name, C:{v,lock}}]                              Charges tab
+       log:      [{when, who, item, from, to}]
+     t: "money" | "pct" (v is a fraction, 0.7 = 70%) | "int" | "yesno" | "list". lock = the cell holds a formula.
+     Every editable cell is known by its id "SHEET!A1"; edits = { id: new value } not saved yet. */
+  var TPL = "CALCULATOR_TEMPLATE", meta = {};
+  function fmtVal(t, v) {
+    if (v === "" || v == null) return "";
+    if (t === "yesno" || t === "list") return String(v);
+    var n = Number(v); if (isNaN(n)) return String(v);
+    if (t === "pct") return (Math.round(n * 1e6) / 1e4) + "%";
+    if (t === "int") return String(Math.round(n));
+    return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  /* what the input box shows (percent as 70, not 0.7) and back */
+  function toBox(t, v) { if (v === "" || v == null) return ""; if (t === "pct") return String(Math.round(Number(v) * 1e6) / 1e4); return String(v); }
+  function fromBox(t, x) {
+    if (t === "yesno" || t === "list") return String(x);
+    x = String(x == null ? "" : x).replace(/,/g, "").replace(/%/g, "").trim();
+    if (x === "") return null;
+    var n = Number(x); if (isNaN(n) || n < 0) return null;
+    if (t === "pct" && n > 100) return null;
+    return t === "pct" ? Math.round(n * 1e4) / 1e6 : (t === "int" ? Math.round(n) : n);
+  }
+  function same(a, b) { return String(a) === String(b) || (a !== "" && b !== "" && Number(a) === Number(b)); }
+  function editCount() { return Object.keys(edits).length; }
+  /* meta[id] = { item, t, v } for the review list */
+  function buildMeta() {
+    meta = {};
+    rates.products.forEach(function (p) { rates.fields.forEach(function (f) { var c = p.cells[f.col]; if (c) meta[TPL + "!" + f.col + p.row] = { item: p.name + " · " + GROUPS[f.group] + " " + f.label.toLowerCase(), t: f.t, v: c.v }; }); });
+    (rates.service || []).forEach(function (r) {
+      if (r.AS) meta[TPL + "!AS" + r.row] = { item: "Service charge · " + r.cat + " · facility from", t: "money", v: r.AS.v };
+      if (r.AT) meta[TPL + "!AT" + r.row] = { item: "Service charge · " + r.cat + " · from " + fmtVal("money", r.AS ? r.AS.v : "") + " · minimum", t: "money", v: r.AT.v };
+    });
+    (rates.charges || []).forEach(function (c) { meta["Charges!C" + c.row] = { item: c.cat + " · " + c.name, t: "money", v: c.C.v }; });
+  }
+  /* one editable value: <input> or <select>, yellow + "was …" once changed, 🔒 when it is a formula */
+  function box(id, t, cell, opts) {
+    var ch = edits.hasOwnProperty(id), cur = ch ? edits[id] : cell.v, input;
+    if (t === "yesno" || t === "list") {
+      var list = t === "yesno" ? ["YES", "NO"] : (opts || []).slice();
+      if (list.indexOf(String(cur)) < 0) list.unshift(String(cur));
+      input = el("select", { disabled: !!cell.lock }, list.map(function (o) { var op = el("option", { value: o, text: o }); if (String(cur) === o) op.selected = true; return op; }));
+    } else input = el("input", { type: "text", inputMode: "decimal", value: toBox(t, cur), disabled: !!cell.lock });
+    input.addEventListener("change", function () {
+      var v = fromBox(t, this.value);
+      if (v === null) { alert(t === "pct" ? "Please enter a percentage between 0 and 100." : "Please enter a valid number (0 or more)."); this.value = toBox(t, cur); return; }
+      if (same(cell.v, v)) delete edits[id]; else edits[id] = v;
+      setTimeout(renderRates, 0);   /* not inside the change event: the box is being left (blur) */
+    });
+    var kids = [el("div", { className: "rcIn" + (t === "list" ? " wide" : "") }, [input, el("span", { className: "u", text: t === "pct" ? "%" : "" })])];
+    if (ch) kids.push(el("span", { className: "rcWas", text: "was " + fmtVal(t, cell.v) }));
+    else if (cell.lock) kids.push(el("span", { className: "rcLock", text: "🔒 formula" }));
+    return { node: el("div", {}, kids), changed: ch };
+  }
+  var GROUPS = { max: "Maximum", cap: "Capitalised", cat: "Category" };
+  function renderRates() {
+    if (view !== "rates") return;
+    var keep = window.scrollY;
+    while (panel.lastChild && panel.lastChild.className !== "adView") panel.removeChild(panel.lastChild);
+    if (!rates) { panel.appendChild(el("div", { className: "adMsg", text: ratesMsg || "Loading rates…", style: "color:#556" })); return; }
+    var n = editCount();
+    if (n) panel.appendChild(el("div", { className: "rcBar" }, [el("span", { text: n + " change" + (n > 1 ? "s" : "") + " not saved yet" }),
+      el("button", { type: "button", className: "no", text: "Discard", on: ["click", function () { edits = {}; renderRates(); }] }),
+      el("button", { type: "button", className: "go", text: "Review & Save", disabled: saving, on: ["click", review] })]));
+    if (ratesMsg) panel.appendChild(el("div", { className: "adMsg", text: ratesMsg, style: /✅/.test(ratesMsg) ? "color:#1c5e3a" : (/Saving/.test(ratesMsg) ? "color:#556" : "") }));
+
+    /* 1) product rates: pick a product, its MAXIMUM / CAPITALISED / CATEGORY values */
+    var names = rates.products.map(function (p) { return p.name; });
+    if (names.indexOf(product) < 0) product = names[0] || "";
+    var p = rates.products[names.indexOf(product)];
+    panel.appendChild(el("div", { className: "rcPick" }, [el("b", { text: "Product:" }),
+      el("select", { on: ["change", function () { product = this.value; renderRates(); }] }, rates.products.map(function (x) {
+        var c = Object.keys(edits).filter(function (k) { return rates.fields.some(function (f) { return k === TPL + "!" + f.col + x.row; }); }).length;
+        var o = el("option", { value: x.name, text: x.name + (c ? "  (" + c + " changed)" : "") }); if (x.name === product) o.selected = true; return o; }))]));
+    if (p) Object.keys(GROUPS).forEach(function (g) {
+      var fs = rates.fields.filter(function (f) { return f.group === g && p.cells[f.col]; });
+      if (!fs.length) return;
+      panel.appendChild(el("div", { className: "rcCard" }, [el("h3", { text: GROUPS[g] + " — " + p.name }),
+        el("div", { className: "rcGrid" }, fs.map(function (f) {
+          var cell = p.cells[f.col], b = box(TPL + "!" + f.col + p.row, f.t, cell, f.opts);
+          return el("div", { className: "rcF" + (b.changed ? " chg" : "") + (cell.lock ? " lock" : "") }, [el("label", { text: f.label }), b.node]);
+        }))]));
+    });
+
+    /* 2) minimum service charge slabs */
+    var sb = el("tbody"), last = "";
+    (rates.service || []).forEach(function (r) {
+      var b1 = box(TPL + "!AS" + r.row, "money", r.AS), b2 = box(TPL + "!AT" + r.row, "money", r.AT);
+      sb.appendChild(el("tr", { style: r.cat !== last ? "border-top:2px solid #d5dbe3" : "" }, [el("td", { text: r.cat !== last ? r.cat : "", style: "white-space:normal;min-width:180px;font-size:12px" }),
+        el("td", { className: b1.changed ? "chg" : "" }, [b1.node]), el("td", { className: b2.changed ? "chg" : "" }, [b2.node])]));
+      last = r.cat;
+    });
+    if (sb.childNodes.length) panel.appendChild(el("div", { className: "rcCard" }, [el("h3", { text: "Minimum service charge" }), el("div", { style: "overflow-x:auto" }, [
+      el("table", {}, [el("thead", {}, [el("tr", {}, ["Charges category", "Facility value from (Rs)", "Minimum service charge (Rs)"].map(function (h) { return el("th", { text: h }); }))]), sb])])]));
+
+    /* 3) Charges tab */
+    var cb = el("tbody");
+    (rates.charges || []).forEach(function (c) {
+      var b = box("Charges!C" + c.row, "money", c.C);
+      cb.appendChild(el("tr", {}, [el("td", { text: c.cat }), el("td", { text: c.name }), el("td", { className: b.changed ? "chg" : "" }, [b.node])]));
+    });
+    if (cb.childNodes.length) panel.appendChild(el("div", { className: "rcCard" }, [el("h3", { text: "Charges" }), el("div", { style: "overflow-x:auto" }, [
+      el("table", {}, [el("thead", {}, [el("tr", {}, ["Category", "Charge", "Amount (Rs)"].map(function (h) { return el("th", { text: h }); }))]), cb])])]));
+
+    /* 4) change log */
+    var lb = el("tbody");
+    (rates.log || []).slice(0, 15).forEach(function (l) {
+      lb.appendChild(el("tr", {}, [el("td", { text: String(l.when).slice(0, 16).replace("T", " ") }), el("td", { text: l.who }), el("td", { text: l.item, style: "white-space:normal" }),
+        el("td", { className: "o", text: l.from }), el("td", { className: "n", text: l.to })]));
+    });
+    if (!(rates.log || []).length) lb.appendChild(el("tr", {}, [el("td", { colSpan: 5, text: "No changes yet.", style: "color:#778" })]));
+    panel.appendChild(el("div", { className: "rcCard rcLog" }, [el("h3", { text: "Change log (last 15)" }), el("div", { style: "overflow-x:auto" }, [
+      el("table", {}, [el("thead", {}, [el("tr", {}, ["When", "By", "Item", "Old", "New"].map(function (h) { return el("th", { text: h }); }))]), lb])])]));
+    window.scrollTo(0, keep);
+  }
+  function changeList() {
+    return Object.keys(edits).map(function (id) {
+      var m = meta[id] || { item: id, t: "money", v: "" };
+      return { id: id, item: m.item, from: fmtVal(m.t, m.v), to: fmtVal(m.t, edits[id]), value: edits[id], old: m.v };
+    });
+  }
+  function review() {
+    var list = changeList(), m;
+    function close() { if (m) m.remove(); }
+    m = el("div", { id: "rcModal" }, [el("div", { className: "box" }, [
+      el("h3", { text: "Review changes" }),
+      el("p", { text: list.length + " value(s) will be written to the Google Sheet, then the app is updated for all staff with the new rates. The old values are kept in the change log." }),
+      el("table", {}, [el("thead", {}, [el("tr", {}, ["Item", "Old", "New"].map(function (h) { return el("th", { text: h }); }))]),
+        el("tbody", {}, list.map(function (c) { return el("tr", {}, [el("td", { text: c.item }), el("td", { className: "o", text: c.from }), el("td", { className: "n", text: c.to })]); }))]),
+      el("div", { className: "btns" }, [el("button", { type: "button", className: "no", text: "Back", on: ["click", close] }),
+        el("button", { type: "button", className: "go", id: "rcGo", text: "Confirm & Save", on: ["click", function () { close(); save(list); }] })])])]);
+    document.body.appendChild(m);
+  }
+  function save(list) {
+    if (saving) return;
+    saving = true; ratesMsg = "Saving… then updating the app (about 20-40 seconds). Keep this tab open.";
+    renderRates();
+    /* old = the value this screen showed: the server refuses a cell someone else changed meanwhile */
+    api("adminRatesSave", [list.map(function (c) { return { id: c.id, value: c.value, old: c.old }; })]).then(function (r) {
+      saving = false; edits = {};
+      if (r && r.rates) { rates = r.rates; buildMeta(); }
+      ratesMsg = "Saved ✅ " + list.length + " change(s). " + (r && r.published ? "App updated — staff get the new rates the next time they open it." : "Press 🔄 Update app to send the new rates to staff.");
+      renderRates();
+    }).catch(function (e) { saving = false; ratesMsg = "Save failed: " + (e.message || "unknown error") + " — nothing was changed."; renderRates(); });
+  }
+  function loadRates() {
+    ratesMsg = "";
+    api("adminRates").then(function (r) { rates = r; buildMeta(); renderRates(); }).catch(function (e) { ratesMsg = e.message || "Could not load the rates."; renderRates(); });
+  }
+
   function load() {
     api("adminUsers").then(function (r) { users = r || []; render(); }).catch(function (e) { render(e.message || "Could not load users."); });
   }
