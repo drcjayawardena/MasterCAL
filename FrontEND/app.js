@@ -240,8 +240,9 @@ function init() {
 /* On a phone the result cards open folded, so the screen is not one long scroll; tapping a card's
    title opens / folds it. On a computer (or a wide screen) nothing changes.
    4W: Payment Detail (the Monthly Rental stays visible), Rental with Residual, Charges Calculation
-   (with its COMPARE TABLE / EARLY SETTLEMENT bar) and Send quotation via WhatsApp.
-   3W / BIKE: Payment Detail (Monthly Rental visible), Initial Charges and Send quotation via WhatsApp
+   (Total Charges visible; its COMPARE TABLE / EARLY SETTLEMENT bar folds) and Send quotation via WhatsApp.
+   3W / BIKE: Payment Detail (Monthly Rental visible), Initial Charges (Total Charges visible) and
+   Send quotation via WhatsApp
    (their cards are built later, in build3W / buildBike). */
 function mcFoldable() {
   return isPhone() || window.innerWidth <= 760;
@@ -1937,7 +1938,7 @@ function build3W(data) {
   chargesInput.appendChild(twField("B23", data));
   charges.appendChild(chargesInput);
   grid.appendChild(charges);
-  if (mcFoldable()) { foldCard(payment, "foldPay"); foldCard(charges, "foldAll"); }
+  if (mcFoldable()) { foldCard(payment, "foldPay"); foldCard(charges, "foldPay"); }
 }
 
 var tw_lastData = null;   /* keep the latest 3W payload for the schedule */
@@ -2331,7 +2332,7 @@ function buildBike() {
   chargesInput.appendChild(bkField("B21"));
   charges.appendChild(chargesInput);
   grid.appendChild(charges);
-  if (mcFoldable()) { foldCard(payment, "foldPay"); foldCard(charges, "foldAll"); }
+  if (mcFoldable()) { foldCard(payment, "foldPay"); foldCard(charges, "foldPay"); }
 }
 
 /* Two-card tabs: push the right card's MONTHLY RENTAL block down so its tile

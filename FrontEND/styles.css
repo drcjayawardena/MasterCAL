@@ -929,12 +929,14 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .paymentCard.folded .bigValue,
 .foldPay.folded .bigValue{ margin-bottom:0; }
 .tw-card.foldPay.folded > :not(.cardTitle):not(.tw-bigrow){ display:none; }
-.tw-card.foldAll.folded > :not(.cardTitle){ display:none; }
 .residualCard.folded .bulk > :not(.cardTitle){ display:none; }
-#chargesSection.folded > :not(.cardTitle){ display:none; }
+#chargesSection.folded > :not(.cardTitle):not(.tw-bigrow){ display:none; }
+#chargesSection.folded .tw-bigrow,
+#chargesSection.folded .bigValue{ margin-bottom:0; }
 .waQuote.folded > :not(.waQuoteTitle){ display:none; }
 .mcFold .waQuoteTitle{ cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; user-select:none; }
 .waQuote.folded .waQuoteTitle{ margin-bottom:0; }
 .mcFold.folded .cardTitle{ margin-bottom:0; border-bottom:0; padding-bottom:0; }
 .paymentCard.folded .cardTitle,
+#chargesSection.folded .cardTitle,
 .foldPay.folded .cardTitle{ margin-bottom:10px; }
