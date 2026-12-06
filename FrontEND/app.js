@@ -241,7 +241,7 @@ function init() {
 /* On a phone the result cards open folded, so the screen is not one long scroll; tapping a card's
    title opens / folds it. On a computer (or a wide screen) nothing changes.
    4W: Payment Detail (the Monthly Rental stays visible), Rental with Residual (Residual Rental visible), Charges Calculation
-   (Total Charges visible; its COMPARE TABLE / EARLY SETTLEMENT bar folds) and Send quotation via WhatsApp.
+   (Total Charges visible), Compare & Settlement and Send quotation via WhatsApp.
    3W / BIKE: Valuation & Exposure (the MAKE / VEHICLE NO, or MAKE / MODEL / YEAR fields, CF Valuation and
    Max Facility Value; LTV folded), Payment Detail (Monthly Rental visible), Initial Charges (Total Charges visible) and
    Send quotation via WhatsApp. Market: the ikman.lk / riyasewana.com price boxes (vcSiteHtml, vcSetupFold)
@@ -274,7 +274,7 @@ function foldKeepRow(card, idEnd) {
 }
 function setupFoldCards() {
   if (!mcFoldable()) return;
-  [".paymentCard", ".residualCard", "#chargesSection"].forEach(function (sel) { foldCard(document.querySelector(sel)); });
+  [".paymentCard", ".residualCard", "#chargesSection", "#cmpSection"].forEach(function (sel) { foldCard(document.querySelector(sel)); });
   ["waq_vehicle", "waq_tw", "waq_bk"].forEach(function (id) {
     const box = document.getElementById(id);
     foldCard(box && box.closest(".waQuote"));
@@ -3721,7 +3721,7 @@ function vcPmShow(say, rows, total, failed) {
 ========================================================= */
 
 const WA_QUOTES = [
-  { after: "chargesSection", kind: "vehicle", title: "Vehicle Lease" },
+  { after: "cmpSection",     kind: "vehicle", title: "Vehicle Lease" },
   { after: "twGrid",         kind: "tw",      title: "Three-Wheel Lease" },
   { after: "bkGrid",         kind: "bk",      title: "Bike Lease" }
 ];
@@ -4422,10 +4422,25 @@ function setupCrScan() {
 var cmpLast = null;   /* { key, rows: [[period, rental, totalPaid, initialCharges]] } */
 var cmpHidden = true;  /* hidden (HIDE pressed, or not opened yet): the table is off the screen and not added to the PDF */
 
-/* Bottom of the Charges Calculation card: choose COMPARE TABLE or MAX FACILITY (Standalone app) and SHOW / HIDE it.
+/* The COMPARE TABLE / PRODUCT COMPARE / MAX FACILITY / EARLY SETTLEMENT tools have their own card, right under the
+   Charges Calculation card (full width on a wide screen; folded on a phone, see setupFoldCards). */
+function cmpCard() {
+  let card = document.getElementById("cmpSection");
+  if (card) return card;
+  const charges = document.getElementById("chargesSection");
+  if (!charges) return null;
+  card = document.createElement("div");
+  card.id = "cmpSection";
+  card.className = "chargesCard cmpCard";
+  card.innerHTML = '<div class="cardTitle">Compare &amp; Settlement</div>';
+  charges.parentNode.insertBefore(card, charges.nextSibling);
+  return card;
+}
+
+/* Compare & Settlement card: choose COMPARE TABLE or MAX FACILITY (Standalone app) and SHOW / HIDE it.
    Only one of them is on the screen at a time. */
 function setupCompare() {
-  const card = document.getElementById("chargesSection");
+  const card = cmpCard();
   if (!card || document.getElementById("cmpMode")) return;
   const box = document.createElement("div");
   box.className = "cmpBox";
@@ -4577,7 +4592,7 @@ var pcLastKey = "", pcTimer = 0, pcBusy = false;
 function pcKey() { const d = collectInputData(); return [d.facilityAmount, d.bic, d.insurance, d.stampDuty, d.irr, d.period, d.scheduleType, JSON.stringify(quoteBullets()), d.productType].join("|"); }
 
 function setupProductCompare() {
-  const card = document.getElementById("chargesSection");
+  const card = cmpCard();
   if (!MC_STANDALONE || !card || document.getElementById("pcBox")) return;
   const box = document.createElement("div");
   box.className = "cmpBox pcBox";
@@ -4658,7 +4673,7 @@ async function productCompare() {
    Tap a row to put that facility and period into the calculator.
 ========================================================= */
 function setupBudget() {
-  const card = document.getElementById("chargesSection");
+  const card = cmpCard();
   if (!MC_STANDALONE || !card || document.getElementById("bgBox")) return;
   const box = document.createElement("div");
   box.className = "cmpBox bgBox";
@@ -4753,7 +4768,7 @@ async function budgetMaxFacility(calc, base, period, budget) {
 
 
 /* =========================================================
-   EARLY SETTLEMENT (4W, Charges Calculation card, Standalone app): what the customer pays to close the CURRENT 4W
+   EARLY SETTLEMENT (4W, Compare & Settlement card, Standalone app): what the customer pays to close the CURRENT 4W
    calculation (product, facility, IRR, period, bullet payments) after month N, from its rental schedule.
    Rules (owner, 2026-11-29):
      Auto Loan     capital outstanding + 10% of the capital outstanding
@@ -4777,9 +4792,9 @@ function stRuleFor(product) {
 }
 var stLast = null;   /* { key, sched } the schedule of the last calculation shown */
 
-/* EARLY SETTLEMENT sits with COMPARE TABLE / MAX FACILITY at the bottom of the Charges Calculation card */
+/* EARLY SETTLEMENT sits with COMPARE TABLE / MAX FACILITY in the Compare & Settlement card */
 function setupSettlement() {
-  const card = document.getElementById("chargesSection");
+  const card = cmpCard();
   if (!MC_STANDALONE || !card || document.getElementById("stBox")) return;
   const box = document.createElement("div");
   box.className = "cmpBox stBox";
