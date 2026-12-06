@@ -237,30 +237,38 @@ function init() {
   loadApp();
 }
 
-/* 4W on a phone: Payment Detail, Rental with Residual, Charges Calculation (with its COMPARE TABLE /
-   EARLY SETTLEMENT bar) and Send quotation via WhatsApp open folded, so the screen is not one long
-   scroll. Payment Detail still shows the Monthly Rental; tapping a card's title opens / folds it.
-   On a computer (or a wide screen) nothing changes. */
+/* On a phone the result cards open folded, so the screen is not one long scroll; tapping a card's
+   title opens / folds it. On a computer (or a wide screen) nothing changes.
+   4W: Payment Detail (the Monthly Rental stays visible), Rental with Residual, Charges Calculation
+   (with its COMPARE TABLE / EARLY SETTLEMENT bar) and Send quotation via WhatsApp.
+   3W / BIKE: Payment Detail (Monthly Rental visible), Initial Charges and Send quotation via WhatsApp
+   (their cards are built later, in build3W / buildBike). */
+function mcFoldable() {
+  return isPhone() || window.innerWidth <= 760;
+}
+function foldCard(card, kind) {
+  const title = card && card.querySelector(".cardTitle, .waQuoteTitle");
+  if (!title || card.classList.contains("mcFold")) return;
+  card.classList.add("mcFold", "folded");
+  if (kind) card.classList.add(kind);
+  title.setAttribute("role", "button");
+  title.setAttribute("tabindex", "0");
+  title.setAttribute("aria-expanded", "false");
+  const flip = function () {
+    const folded = card.classList.toggle("folded");
+    title.setAttribute("aria-expanded", folded ? "false" : "true");
+  };
+  title.addEventListener("click", flip);
+  title.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); }
+  });
+}
 function setupFoldCards() {
-  if (!(isPhone() || window.innerWidth <= 760)) return;
-  [".paymentCard", ".residualCard", "#chargesSection", ".waQuote:has(#waq_vehicle)"].forEach(function (sel) {
-    let card = null;
-    try { card = document.querySelector(sel); } catch (e) { card = null; }
-    if (!card && sel.indexOf("waQuote") >= 0) { const box = document.getElementById("waq_vehicle"); card = box && box.closest(".waQuote"); }
-    const title = card && card.querySelector(".cardTitle, .waQuoteTitle");
-    if (!title || card.classList.contains("mcFold")) return;
-    card.classList.add("mcFold", "folded");
-    title.setAttribute("role", "button");
-    title.setAttribute("tabindex", "0");
-    title.setAttribute("aria-expanded", "false");
-    const flip = function () {
-      const folded = card.classList.toggle("folded");
-      title.setAttribute("aria-expanded", folded ? "false" : "true");
-    };
-    title.addEventListener("click", flip);
-    title.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); }
-    });
+  if (!mcFoldable()) return;
+  [".paymentCard", ".residualCard", "#chargesSection"].forEach(function (sel) { foldCard(document.querySelector(sel)); });
+  ["waq_vehicle", "waq_tw", "waq_bk"].forEach(function (id) {
+    const box = document.getElementById(id);
+    foldCard(box && box.closest(".waQuote"));
   });
 }
 
@@ -1929,6 +1937,7 @@ function build3W(data) {
   chargesInput.appendChild(twField("B23", data));
   charges.appendChild(chargesInput);
   grid.appendChild(charges);
+  if (mcFoldable()) { foldCard(payment, "foldPay"); foldCard(charges, "foldAll"); }
 }
 
 var tw_lastData = null;   /* keep the latest 3W payload for the schedule */
@@ -2322,6 +2331,7 @@ function buildBike() {
   chargesInput.appendChild(bkField("B21"));
   charges.appendChild(chargesInput);
   grid.appendChild(charges);
+  if (mcFoldable()) { foldCard(payment, "foldPay"); foldCard(charges, "foldAll"); }
 }
 
 /* Two-card tabs: push the right card's MONTHLY RENTAL block down so its tile
