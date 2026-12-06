@@ -923,7 +923,8 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .mcFold .cardTitle::after{ content:""; flex:0 0 auto; width:9px; height:9px; margin-right:6px; border:solid var(--brand); border-width:0 3px 3px 0; transform:rotate(45deg); transition:transform .15s; }
 .mcFold.folded .waQuoteTitle::after,
 .mcFold.folded .cardTitle::after{ transform:rotate(-45deg); }
-.paymentCard.folded .summaryTable{ display:none; }
+.paymentCard.folded .summaryTable,
+.paymentCard.folded .ecRental{ display:none; }   /* EXPRESS CASH MONTHLY RENTAL (12 MONTHS) folds too */
 .paymentCard.folded .tw-bigrow,
 .foldPay.folded .tw-bigrow{ margin-bottom:0; }
 .paymentCard.folded .bigValue,
