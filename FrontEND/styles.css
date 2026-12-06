@@ -943,3 +943,14 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .residualCard.folded .cardTitle,
 #chargesSection.folded .cardTitle,
 .foldPay.folded .cardTitle{ margin-bottom:10px; }
+
+/* ---------- Market tab on a phone: folded ikman.lk / riyasewana.com boxes (vcSiteHtml, vcSetupFold) ---------- */
+.vcFold .vcSiteHead{ cursor:pointer; user-select:none; align-items:center; }
+.vcFold .vcSiteHead h3{ display:flex; flex-wrap:wrap; align-items:center; gap:2px 10px; }
+.vcFold .vcSiteHead h3::before{ content:""; order:-1; flex:0 0 auto; width:8px; height:8px; margin:0 4px 3px 2px; border:solid var(--brand); border-width:0 3px 3px 0; transform:rotate(45deg); transition:transform .15s; }
+.vcFold.folded .vcSiteHead h3::before{ transform:rotate(-45deg); margin-bottom:0; }
+.vcSiteSum{ display:none; font-size:13px; font-weight:600; color:var(--ink); }
+.vcFold.folded .vcSiteSum{ display:inline; }
+.vcFold.folded .vcStats,
+.vcFold.folded .vcAdsBox{ display:none; }
+.vcFold.folded .vcSiteHead{ margin-bottom:0; }

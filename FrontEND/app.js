@@ -230,6 +230,7 @@ function init() {
   setupSettlement();
   setupWhatsAppQuotes();
   setupFoldCards();
+  vcSetupFold();
 
   /* Gate: log in before doing anything. */
   if (!getToken()) { showLogin(); return; }
@@ -242,7 +243,7 @@ function init() {
    4W: Payment Detail (the Monthly Rental stays visible), Rental with Residual (Residual Rental visible), Charges Calculation
    (Total Charges visible; its COMPARE TABLE / EARLY SETTLEMENT bar folds) and Send quotation via WhatsApp.
    3W / BIKE: Payment Detail (Monthly Rental visible), Initial Charges (Total Charges visible) and
-   Send quotation via WhatsApp
+   Send quotation via WhatsApp. Market: the ikman.lk / riyasewana.com price boxes (vcSiteHtml, vcSetupFold)
    (their cards are built later, in build3W / buildBike). */
 function mcFoldable() {
   return isPhone() || window.innerWidth <= 760;
@@ -3198,6 +3199,25 @@ function vcClearResults() {
   if (out) out.innerHTML = '<p class="vcHint">Select the make, model and year, then tap <b>Check</b> to see a price summary of current ads on ikman.lk and riyasewana.com.</p>';
 }
 
+/* Market tab on a phone: tap a folded site box's heading (not its "View on" link) to open / fold it. */
+function vcSetupFold() {
+  const out = document.getElementById("vcOut");
+  if (!out || out.dataset.fold) return;
+  out.dataset.fold = "1";
+  const flip = function (e) {
+    const head = e.target.closest && e.target.closest(".vcFold .vcSiteHead");
+    if (!head || e.target.closest("a")) return;
+    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    const box = head.closest(".vcFold");
+    const folded = box.classList.toggle("folded");
+    const h3 = head.querySelector("h3");
+    if (h3) h3.setAttribute("aria-expanded", folded ? "false" : "true");
+  };
+  out.addEventListener("click", flip);
+  out.addEventListener("keydown", flip);
+}
+
 function runVehicleCheck() {
   const pick = function (id) {
     const v = document.getElementById(id).value;
@@ -3316,6 +3336,13 @@ function vcSiteHtml(r, name) {
   if (!r.ads.length) return h + '<p class="vcHint">No matching ads were found.' + (r.why ? ' <small>(' + escapeHtml(r.why) + ')</small>' : '') + '</p></section>';
 
   const s = r.summary || {};
+  /* on a phone the site box opens folded: its heading line shows the number of ads and the median price;
+     tapping the heading opens the four price boxes and the ads list (see vcSetupFold) */
+  if (mcFoldable()) {
+    h = h.replace('<section class="vcSite">', '<section class="vcSite vcFold folded">')
+         .replace('<h3>', '<h3 role="button" tabindex="0" aria-expanded="false">')
+         .replace('</h3>', ' <span class="vcSiteSum">' + s.count + ' ads · median ' + vcRs(s.median) + '</span></h3>');
+  }
   h += '<div class="vcStats">' +
     '<div><b>' + s.count + '</b><span>Ads</span></div>' +
     '<div><b>' + vcRs(s.min) + '</b><span>Lowest price</span></div>' +
