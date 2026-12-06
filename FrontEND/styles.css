@@ -580,7 +580,10 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
   .tw-card{ min-height:var(--card-min-h); }
 
   .vehicleScheduleToggleRow{ grid-column:1 / -1; margin:0; }
-  #cmpSection{ grid-column:1 / -1; margin:0; }
+  /* the row under the three cards: Compare & Settlement | Send quotation via WhatsApp, half and half */
+  .cmpRow{ grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:stretch; }
+  .cmpRow > #cmpSection, .cmpRow > .waQuote{ margin:0; grid-column:auto; }
+  .cmpRow > .waQuote{ padding:18px; }
 
   #rentalScheduleSection{ grid-column:1 / -1; margin-top:0; }
 

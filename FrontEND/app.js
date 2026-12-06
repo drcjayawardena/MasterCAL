@@ -4423,7 +4423,7 @@ var cmpLast = null;   /* { key, rows: [[period, rental, totalPaid, initialCharge
 var cmpHidden = true;  /* hidden (HIDE pressed, or not opened yet): the table is off the screen and not added to the PDF */
 
 /* The COMPARE TABLE / PRODUCT COMPARE / MAX FACILITY / EARLY SETTLEMENT tools have their own card, right under the
-   Charges Calculation card (full width on a wide screen; folded on a phone, see setupFoldCards). */
+   Charges Calculation card (left half of the row under the cards on a wide screen; folded on a phone, see setupFoldCards). */
 function cmpCard() {
   let card = document.getElementById("cmpSection");
   if (card) return card;
@@ -4433,7 +4433,13 @@ function cmpCard() {
   card.id = "cmpSection";
   card.className = "chargesCard cmpCard";
   card.innerHTML = '<div class="cardTitle">Compare &amp; Settlement</div>';
-  charges.parentNode.insertBefore(card, charges.nextSibling);
+  /* one row under the three cards: Compare & Settlement | Send quotation via WhatsApp (side by side on a wide
+     screen; the quotation bar is placed after this card by setupWhatsAppQuotes, so it lands in the same row) */
+  const row = document.createElement("div");
+  row.id = "cmpRow";
+  row.className = "cmpRow";
+  row.appendChild(card);
+  charges.parentNode.insertBefore(row, charges.nextSibling);
   return card;
 }
 
