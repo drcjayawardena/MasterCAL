@@ -237,15 +237,17 @@ function init() {
   loadApp();
 }
 
-/* 4W on a phone: Payment Detail, Rental with Residual and Charges Calculation open folded, so the
-   screen is not one long scroll. Payment Detail still shows the Monthly Rental; tapping a card's
-   title opens / folds it. The COMPARE TABLE / EARLY SETTLEMENT tools under Charges stay visible.
+/* 4W on a phone: Payment Detail, Rental with Residual, Charges Calculation (with its COMPARE TABLE /
+   EARLY SETTLEMENT bar) and Send quotation via WhatsApp open folded, so the screen is not one long
+   scroll. Payment Detail still shows the Monthly Rental; tapping a card's title opens / folds it.
    On a computer (or a wide screen) nothing changes. */
 function setupFoldCards() {
   if (!(isPhone() || window.innerWidth <= 760)) return;
-  [".paymentCard", ".residualCard", "#chargesSection"].forEach(function (sel) {
-    const card = document.querySelector(sel);
-    const title = card && card.querySelector(".cardTitle");
+  [".paymentCard", ".residualCard", "#chargesSection", ".waQuote:has(#waq_vehicle)"].forEach(function (sel) {
+    let card = null;
+    try { card = document.querySelector(sel); } catch (e) { card = null; }
+    if (!card && sel.indexOf("waQuote") >= 0) { const box = document.getElementById("waq_vehicle"); card = box && box.closest(".waQuote"); }
+    const title = card && card.querySelector(".cardTitle, .waQuoteTitle");
     if (!title || card.classList.contains("mcFold")) return;
     card.classList.add("mcFold", "folded");
     title.setAttribute("role", "button");

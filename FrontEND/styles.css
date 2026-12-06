@@ -919,12 +919,17 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 
 /* ---------- 4W cards folded on a phone (setupFoldCards in app.js) ---------- */
 .mcFold .cardTitle{ cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; user-select:none; }
+.mcFold .waQuoteTitle::after,
 .mcFold .cardTitle::after{ content:""; flex:0 0 auto; width:9px; height:9px; margin-right:6px; border:solid var(--brand); border-width:0 3px 3px 0; transform:rotate(45deg); transition:transform .15s; }
+.mcFold.folded .waQuoteTitle::after,
 .mcFold.folded .cardTitle::after{ transform:rotate(-45deg); }
 .paymentCard.folded .summaryTable{ display:none; }
 .paymentCard.folded .tw-bigrow{ margin-bottom:0; }
 .paymentCard.folded .bigValue{ margin-bottom:0; }
 .residualCard.folded .bulk > :not(.cardTitle){ display:none; }
-#chargesSection.folded > :not(.cardTitle):not(.cmpBox){ display:none; }
+#chargesSection.folded > :not(.cardTitle){ display:none; }
+.waQuote.folded > :not(.waQuoteTitle){ display:none; }
+.mcFold .waQuoteTitle{ cursor:pointer; display:flex; align-items:center; justify-content:space-between; gap:8px; user-select:none; }
+.waQuote.folded .waQuoteTitle{ margin-bottom:0; }
 .mcFold.folded .cardTitle{ margin-bottom:0; border-bottom:0; padding-bottom:0; }
 .paymentCard.folded .cardTitle{ margin-bottom:10px; }
