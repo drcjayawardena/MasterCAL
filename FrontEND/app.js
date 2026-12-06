@@ -297,6 +297,7 @@ function loadApp() {
 
       if (result.dropdowns) {
         fillSelect("productType", result.dropdowns.productTypes || []);
+        defaultProductType();
         fillSelect("stampDuty",
           (result.stampDuty || result.dropdowns.stampDuty) || []);
         RMV_TYPES = normalizeRmv(result.dropdowns.rmvTypes);
@@ -793,6 +794,17 @@ function saveScheduleType(scheduleType) {
 /* =========================================================
    DROPDOWNS
 ========================================================= */
+
+/* 4W opens on HIRE PURCHASE (owner decision 2026-12-06). The load clears the sheet's product cell,
+   so the choice is also saved (saveProductType), which rebuilds the stamp-duty list for it. */
+function defaultProductType() {
+  const sel = document.getElementById("productType");
+  if (!sel) return;
+  const hp = Array.prototype.slice.call(sel.options).filter(function (o) { return /^\s*hire\s*purchase\s*$/i.test(o.value); })[0];
+  if (!hp) return;
+  sel.value = hp.value;
+  saveProductType(hp.value);
+}
 
 function fillSelect(id, list) {
 
