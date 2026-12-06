@@ -960,6 +960,6 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .vcValFold > div span::before{ content:""; width:7px; height:7px; border:solid #1b5e20; border-width:0 3px 3px 0; transform:rotate(45deg); margin-bottom:3px; transition:transform .15s; }
 .vcValFold.folded > div span::before{ transform:rotate(-45deg); margin-bottom:0; }
 .vcValFold.folded small{ display:none; }
-/* 3W / BIKE Valuation & Exposure on a phone: only the input fields; LTV, CF Valuation and Max Facility Value folded */
-.tw-card.foldVal.folded > .summaryTable{ display:none; }
+/* 3W / BIKE Valuation & Exposure on a phone: the input fields and Max Facility Value; LTV and CF Valuation folded */
+.tw-card.foldVal.folded > .summaryTable tr:not(.foldKeep){ display:none; }
 .mcFold.foldVal.folded .cardTitle{ margin-bottom:10px; border-bottom:2px solid var(--line); padding-bottom:10px; }
