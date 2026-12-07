@@ -458,11 +458,19 @@
           if (/^[=+\-@]/.test(cat)) { alert("The name cannot start with = + - @"); return; }
           var fr = fromBox("money", fromIn.value), mn = fromBox("money", minIn.value);
           if (fr === null || mn === null) { alert(badMsg("money")); return; }
-          var dup = rates.service.some(function (r) { return r.cat === cat && Number(r.AS.v) === fr; }) || pend.some(function (c) { return c.kind === "addSlab" && c.cat === cat && c.from_ === fr; });
-          if (dup) { alert("This category already has a slab from " + fmtVal("money", fr) + ". Use ✏️ Change a value instead."); return; }
+          /* a slab that already exists: its minimum charge is changed instead (same as ✏️ Change a value) */
+          var ex = rates.service.filter(function (r) { return r.cat === cat && Number(r.AS.v) === fr; })[0];
+          if (ex) {
+            if (ex.AT.lock) { alert("The minimum service charge of this slab is a formula: it cannot be changed here."); return; }
+            if (same(ex.AT.v, mn)) { alert(cat + " already has a slab from " + fmtVal("money", fr) + " with minimum " + fmtVal("money", mn) + ". Nothing to change."); return; }
+            addPend({ kind: "set", id: TPL + "!AT" + ex.row, item: "Service charge · " + cat + " · from " + fmtVal("money", fr) + " · minimum",
+                      from: fmtVal("money", ex.AT.v), to: fmtVal("money", mn), value: mn, old: ex.AT.v });
+            return;
+          }
+          if (pend.some(function (c) { return c.kind === "addSlab" && c.cat === cat && c.from_ === fr; })) { alert("This slab is already in the list below."); return; }
           addPend({ kind: "addSlab", item: "New service charge · " + cat, from: "", to: "from " + fmtVal("money", fr) + " → minimum " + fmtVal("money", mn), cat: cat, from_: fr, min: mn });
         }] })]));
-      kids.push(el("div", { className: "rcHint", text: "The slabs of each category are kept in order of \"facility value from\" automatically." }));
+      kids.push(el("div", { className: "rcHint", text: "The slabs of each category are kept in order of \"facility value from\" automatically. If the category already has a slab from that value, its minimum charge is changed instead." }));
     } else {
       var cc = chgCats(), cSel = sel(cc, cc[0], function () {});
       var nIn = el("input", { type: "text", maxLength: 60, placeholder: "e.g. TRANSFER FEE" }), aIn = el("input", { type: "text", inputMode: "decimal", placeholder: "e.g. 5000" });
