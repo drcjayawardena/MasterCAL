@@ -365,7 +365,8 @@ function showLogin(msg) {
     showPassBox() +
     '<button id="gateSend" class="gateBtn">Login</button>' +
     '<div id="gateErr" class="gateErr">' + escapeHtml(msg || "") + '</div>' +
-    '<button id="gateReg" class="gateBtnLink">Don&#39;t have an account? Register</button>' +
+    '<div class="gateOr"><span>New user?</span></div>' +
+    '<button id="gateReg" class="gateBtnReg">📝 Register — create an account</button>' +
     '<button id="gateForgot" class="gateBtnLink">Forgot password?</button>');
   document.getElementById("gateSend").addEventListener("click", submitLogin);
   wireShowPass();
