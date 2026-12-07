@@ -34,7 +34,7 @@ html = patch(html, "You are offline — calculations need an internet connection
 html = patch(html, '<button type="button" class="tab" data-tab="vcheck">Market</button>', '<button type="button" class="tab" data-tab="vcheck">Market</button>\n    <button type="button" class="tab" data-tab="admin" hidden>Admin</button>', "admin tab");
 html = patch(html, '<div id="vcheckPanel"', '<div id="adminPanel" class="vcPanel" hidden></div>\n  <div id="vcheckPanel"', "admin panel");
 html = patch(html, '<link rel="stylesheet" href="styles.css">', "<style>\n" + rd(path.join(FE, "styles.css")) +
-  "\n.tab[hidden]{display:none!important}#installBar{display:none!important}\n</style>", "css");
+  "\n.tab[hidden]{display:none!important}html:not(.mcCanInstall) #installBar,html:not(.mcCanInstall) #hdrInstall{display:none!important}\n</style>", "css");
 const i0 = html.indexOf('<script src="app.js'); if (i0 < 0) throw new Error("script tag not found");
 const head = html.slice(0, i0);
 
@@ -49,6 +49,7 @@ const out = head +
   part(prelude) +
   part(app) +
   part(rd(path.join(SA, "app", "online_mode.js"))) +
+  part(rd(path.join(SA, "app", "install.js"))) +
   "<script>\n" + rd(path.join(SA, "app", "loader.js")) + "\n</script>\n</body>\n</html>\n";
 fs.writeFileSync(outPath, out);
 console.log("wrote", outPath, (out.length / 1024).toFixed(0) + " KB");
