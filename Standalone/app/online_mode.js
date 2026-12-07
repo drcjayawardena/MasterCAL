@@ -122,7 +122,7 @@
     return el("div", { className: "adTpl" + (st === "APPROVED" ? " ok" : "") }, kids);
   }
   /* Rates & Charges: rates = data from the server (adminRates); the ADDed changes are kept in pend (below) until saved */
-  var view = "users", rates = null, ratesMsg = "", product = "", saving = false;
+  var view = "users", rates = null, ratesMsg = "", saving = false;
 
   var FILTERS = { WAITING: "Waiting (new + resets)", PENDING: "New (pending)", RESET: "Reset requests", APPROVED: "Approved",
                   ADMIN: "Admins", BLOCKED: "Blocked", ALL: "All users" };
@@ -487,44 +487,9 @@
       el("button", { type: "button", className: "ab ok", text: "Review & Save", disabled: saving, on: ["click", review] })]));
     return el("div", { className: "rcCard" }, kids);
   }
-  /* current values (read only); tapping a value fills the "Change a value" form */
-  function pick(area, a, b) {
-    form.mode = "set"; form.area = area;
-    if (area === "product") { form.prod = a; form.col = b; } else if (area === "service") { form.slab = a; form.sfield = b; } else form.charge = a;
-    renderRates();
-    var f = document.querySelector("#adminPanel .rcForm"); if (f) f.scrollIntoView({ behavior: "smooth", block: "start" });
-    setTimeout(function () { var n = document.getElementById("rcNew"); if (n) n.focus(); }, 300);
-  }
+  /* "Current rates" tables were removed (owner: the Google Sheet already shows them); only the change log stays */
   function viewCards() {
-    var out = [], names = rates.products.map(function (p) { return p.name; });
-    if (names.indexOf(product) < 0) product = names[0] || "";
-    var p = prodBy(product);
-    out.push(el("div", { className: "rcPick" }, [el("b", { text: "Current rates — product:" }),
-      sel(names, product, function (v) { product = v; renderRates(); })]));
-    if (p) ["max", "cap", "cat"].forEach(function (g) {
-      out.push(el("div", { className: "rcCard" }, [el("h3", { text: GROUPS[g] + " — " + p.name }), el("div", { className: "rcGrid" },
-        rates.fields.filter(function (f) { return f.group === g; }).map(function (f) {
-          var c = p.cells[f.col];
-          return el("div", { className: "rcF rcTap" + (c.lock ? " lock" : ""), title: c.lock ? "Formula" : "Tap to change", on: ["click", function () { pick("product", p.name, f.col); }] },
-            [el("label", { text: f.label }), el("span", { className: "rcV", text: (fmtVal(f.t, c.v) || "—") + (c.lock ? " 🔒" : " ✏️") })]);
-        }))]));
-    });
-    var sb = el("tbody"), last = "";
-    rates.service.forEach(function (r) {
-      sb.appendChild(el("tr", { style: r.cat !== last ? "border-top:2px solid #d5dbe3" : "" }, [el("td", { text: r.cat !== last ? r.cat : "", style: "white-space:normal;min-width:180px;font-size:12px" }),
-        el("td", { className: "rcTap", text: fmtVal("money", r.AS.v) + (r.AS.lock ? " 🔒" : " ✏️"), on: ["click", function () { pick("service", r.row, "AS"); }] }),
-        el("td", { className: "rcTap", text: fmtVal("money", r.AT.v) + (r.AT.lock ? " 🔒" : " ✏️"), on: ["click", function () { pick("service", r.row, "AT"); }] })]));
-      last = r.cat;
-    });
-    out.push(el("div", { className: "rcCard" }, [el("h3", { text: "Minimum service charge" }), el("div", { style: "overflow-x:auto" }, [
-      el("table", {}, [el("thead", {}, [el("tr", {}, ["Charges category", "Facility value from (Rs)", "Minimum service charge (Rs)"].map(function (h) { return el("th", { text: h }); }))]), sb])])]));
-    var cb = el("tbody");
-    rates.charges.forEach(function (c) {
-      cb.appendChild(el("tr", {}, [el("td", { text: c.cat }), el("td", { text: c.name }),
-        el("td", { className: "rcTap", text: (fmtVal("money", c.C.v) || "—") + (c.C.lock ? " 🔒" : " ✏️"), on: ["click", function () { pick("charge", c.row); }] })]));
-    });
-    out.push(el("div", { className: "rcCard" }, [el("h3", { text: "Charges" }), el("div", { style: "overflow-x:auto" }, [
-      el("table", {}, [el("thead", {}, [el("tr", {}, ["Category", "Charge", "Amount (Rs)"].map(function (h) { return el("th", { text: h }); }))]), cb])])]));
+    var out = [];
     var lb = el("tbody");
     (rates.log || []).slice(0, 15).forEach(function (l) {
       lb.appendChild(el("tr", {}, [el("td", { text: String(l.when).slice(0, 16).replace("T", " ") }), el("td", { text: l.who }), el("td", { text: l.item, style: "white-space:normal" }),
