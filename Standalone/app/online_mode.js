@@ -383,16 +383,22 @@
     kids.push(el("div", { className: "rcRow" }, [lbl("What to add", sel(MODES, form.mode, function (v) { form.mode = v; renderRates(); }, ML))]));
     if (form.mode === "set") {
       var AREAS = ["product", "service", "charge"];
-      var row = [lbl("Area", sel(AREAS, form.area, function (v) { form.area = v; renderRates(); }, ["Product rates", "Minimum service charge", "Charges"]))];
+      var row = [lbl("Area", sel(AREAS, form.area, function (v) { form.area = v; renderRates(); }, ["Product rates", "Service charge", "Charges"]))];
       if (form.area === "product") {
         if (!prodBy(form.prod)) form.prod = rates.products[0] ? rates.products[0].name : "";
         row.push(lbl("Product", sel(rates.products.map(function (p) { return p.name; }), form.prod, function (v) { form.prod = v; renderRates(); })));
         row.push(lbl("Field", sel(rates.fields.map(function (f) { return f.col; }), form.col, function (v) { form.col = v; renderRates(); },
           rates.fields.map(function (f) { return GROUPS[f.group] + " · " + f.label; }))));
       } else if (form.area === "service") {
-        var slabL = lbl("Slab", sel(rates.service.map(function (r) { return r.row; }), form.slab, function (v) { form.slab = v; renderRates(); },
-          rates.service.map(function (r) { return r.cat + " · from " + Number(r.AS.v || 0).toLocaleString("en-US"); })));
-        slabL.style.flex = "2 1 340px"; slabL.style.maxWidth = "none"; row.push(slabL);
+        /* two steps (owner's layout): the charges category, then that category's "facility value from" */
+        var cur = rates.service.filter(function (x) { return String(x.row) === String(form.slab); })[0] || rates.service[0];
+        var scats = []; rates.service.forEach(function (x) { if (scats.indexOf(x.cat) < 0) scats.push(x.cat); });
+        var catL = lbl("Charges category", sel(scats, cur ? cur.cat : "", function (v) {
+          var first = rates.service.filter(function (x) { return x.cat === v; })[0]; form.slab = first ? first.row : ""; renderRates(); }));
+        catL.style.flex = "2 1 300px"; catL.style.maxWidth = "none"; row.push(catL);
+        var inCat = rates.service.filter(function (x) { return cur && x.cat === cur.cat; });
+        row.push(lbl("Facility value from", sel(inCat.map(function (x) { return x.row; }), cur ? cur.row : "", function (v) { form.slab = v; renderRates(); },
+          inCat.map(function (x) { return fmtVal("money", x.AS.v); }))));
         form.sfield = "AT";
       } else {
         row.push(lbl("Charge", sel(rates.charges.map(function (c) { return c.row; }), form.charge, function (v) { form.charge = v; renderRates(); },
