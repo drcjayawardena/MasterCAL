@@ -401,8 +401,15 @@
           inCat.map(function (x) { return fmtVal("money", x.AS.v); }))));
         form.sfield = "AT";
       } else {
-        row.push(lbl("Charge", sel(rates.charges.map(function (c) { return c.row; }), form.charge, function (v) { form.charge = v; renderRates(); },
-          rates.charges.map(function (c) { return c.cat + " · " + c.name; }))));
+        /* two steps (owner's layout): the charge category, then the charge */
+        var curC = rates.charges.filter(function (x) { return String(x.row) === String(form.charge); })[0] || rates.charges[0];
+        var ccats = []; rates.charges.forEach(function (x) { if (ccats.indexOf(x.cat) < 0) ccats.push(x.cat); });
+        row.push(lbl("Category", sel(ccats, curC ? curC.cat : "", function (v) {
+          var first = rates.charges.filter(function (x) { return x.cat === v; })[0]; form.charge = first ? first.row : ""; renderRates(); })));
+        var inCC = rates.charges.filter(function (x) { return curC && x.cat === curC.cat; });
+        var chL = lbl("Charge", sel(inCC.map(function (x) { return x.row; }), curC ? curC.row : "", function (v) { form.charge = v; renderRates(); },
+          inCC.map(function (x) { return x.name; })));
+        chL.style.flex = "2 1 240px"; chL.style.maxWidth = "none"; row.push(chL);
       }
       /* one line: What to add · Area · item · Now · new value · ADD (owner's layout) */
       kids.push(el("div", { className: "rcRow" }, row));
