@@ -43,6 +43,8 @@
     /* Users | Rates & Charges switch */
     "#adminPanel .adView{display:flex;gap:8px;margin-bottom:12px}#adminPanel .adView button{flex:1 1 0;height:42px;border:1px solid #1c5e3a;border-radius:8px;background:#fff;color:#1c5e3a;font-weight:700;font-size:14px;cursor:pointer}" +
     "#adminPanel .adView button.on{background:#1c5e3a;color:#fff}" +
+    "#adminPanel .adPubBar{display:block;width:100%;height:42px;margin-bottom:10px;border:1px solid #1c5e3a;border-radius:8px;background:#fff;color:#1c5e3a;font-weight:700;font-size:14px;cursor:pointer;text-align:left;padding:0 14px}" +
+    "#adminPanel .adFold{cursor:pointer}" +
     /* Rates & Charges */
     "#adminPanel .rcCard{background:#fff;border:1px solid #d5dbe3;border-radius:10px;padding:14px;margin-bottom:12px}" +
     "#adminPanel .rcCard h3{margin:0 0 10px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:#1c5e3a;border-bottom:2px solid #eef1f5;padding-bottom:8px}" +
@@ -130,7 +132,8 @@
     return el("div", { className: "adTpl" + (st === "APPROVED" ? " ok" : "") }, kids);
   }
   /* Rates & Charges: rates = data from the server (adminRates); the ADDed changes are kept in pend (below) until saved */
-  var view = "users", rates = null, ratesMsg = "", saving = false;
+  /* owner: App update, Users and Rates & Charges are folded when the Admin tab opens */
+  var view = "", pubOpen = false, rates = null, ratesMsg = "", saving = false;
 
   var FILTERS = { WAITING: "Waiting (new + resets)", PENDING: "New (pending)", RESET: "Reset requests", APPROVED: "Approved",
                   ADMIN: "Admins", BLOCKED: "Blocked", ALL: "All users" };
@@ -156,7 +159,7 @@
     panel.textContent = "";
     /* "Update app" = Sheet menu "Publish Standalone app" */
     var pubKids = [
-      el("div", { className: "adPubTxt" }, [el("b", { text: "App update" }),
+      el("div", { className: "adPubTxt" }, [el("b", { className: "adFold", text: "App update ▾", title: "Fold", on: ["click", function () { pubOpen = false; render(); }] }),
         el("span", { text: "Takes the current rates from the Google Sheet and the latest app code, then updates both staff links." })]),
       el("div", { className: "adPubBtns" }, [
         /* link from the server, admins only */
@@ -168,11 +171,17 @@
     if (pub.ok) {
       pubMsg.appendChild(el("button", { className: "ref", type: "button", text: "Reload this page", on: ["click", function () { location.reload(); }] }));
     }
-    panel.appendChild(el("div", { className: "adPub" }, pubKids.concat([pubMsg])));
+    if (pub.busy || pub.ok) pubOpen = true;
+    panel.appendChild(pubOpen ? el("div", { className: "adPub" }, pubKids.concat([pubMsg]))
+      : el("button", { type: "button", className: "adPubBar", text: "🔄 App update ▸", on: ["click", function () { pubOpen = true; render(); }] }));
+    /* a tap opens the section; a tap on the open one folds it again */
     panel.appendChild(el("div", { className: "adView" }, [
-      el("button", { type: "button", className: view === "users" ? "on" : "", text: "👥 Users", on: ["click", function () { view = "users"; render(); }] }),
-      el("button", { type: "button", className: view === "rates" ? "on" : "", text: "💰 Rates & Charges", on: ["click", function () { view = "rates"; if (!rates) loadRates(); render(); }] })]));
+      el("button", { type: "button", className: view === "users" ? "on" : "", text: "👥 Users " + (view === "users" ? "▾" : "▸"),
+                     on: ["click", function () { view = view === "users" ? "" : "users"; render(); }] }),
+      el("button", { type: "button", className: view === "rates" ? "on" : "", text: "💰 Rates & Charges " + (view === "rates" ? "▾" : "▸"),
+                     on: ["click", function () { view = view === "rates" ? "" : "rates"; if (view && !rates) loadRates(); render(); }] })]));
     if (view === "rates") { renderRates(); return; }
+    if (view !== "users") return;
     var sel = el("select", { on: ["change", function () { filter = this.value; render(); }] },
       ["WAITING", "PENDING", "RESET", "APPROVED", "ADMIN", "BLOCKED", "ALL"].map(function (v) { var o = el("option", { value: v, text: FILTERS[v] }); if (v === filter) o.selected = true; return o; }));
     var search = el("input", { type: "search", placeholder: "Search name / number", value: q, on: ["input", function () { q = this.value; renderRows(); }] });
@@ -342,6 +351,8 @@
   function prodBy(name) { return rates.products.filter(function (p) { return p.name === name; })[0]; }
   var GROUPS = { max: "Maximum", cap: "Capitalised", cat: "Category" };
   function svcCats() { var o = []; rates.service.forEach(function (r) { if (o.indexOf(r.cat) < 0) o.push(r.cat); }); pend.forEach(function (c) { if (c.kind === "addSlab" && o.indexOf(c.cat) < 0) o.push(c.cat); }); return o; }
+  /* owner: the INSURANCE line of the Charges sheet (worked out by the sheet) is not shown or changed here */
+  function noIns(r) { if (r && r.charges) r.charges = r.charges.filter(function (c) { return String(c.cat).trim().toUpperCase() !== "INSURANCE"; }); return r; }
   function chgCats() { var o = []; rates.charges.forEach(function (r) { if (r.cat && o.indexOf(r.cat) < 0) o.push(r.cat); }); return o; }
 
   function lbl(text, kid) { return el("label", { className: "rcL" }, [el("span", { text: text }), kid]); }
@@ -569,7 +580,7 @@
       return { kind: "addCharge", cat: c.cat, name: c.name, amount: c.amount };
     })]).then(function (r) {
       saving = false; pend = [];
-      if (r && r.rates) rates = r.rates;
+      if (r && r.rates) rates = noIns(r.rates);
       ratesMsg = "Saved ✅ " + list.length + " change(s). " + (r && r.published ? "App updated — staff get the new rates the next time they open it." :
         "The app was NOT updated yet" + (r && r.publishError ? " (" + r.publishError + ")" : "") + ": press 🔄 Update app to send the new rates to staff.");
       renderRates(); window.scrollTo(0, 0);
@@ -577,7 +588,7 @@
   }
   function loadRates() {
     ratesMsg = "";
-    api("adminRates").then(function (r) { rates = r; renderRates(); }).catch(function (e) { ratesMsg = e.message || "Could not load the rates."; renderRates(); });
+    api("adminRates").then(function (r) { rates = noIns(r); renderRates(); }).catch(function (e) { ratesMsg = e.message || "Could not load the rates."; renderRates(); });
   }
 
   function load() {
