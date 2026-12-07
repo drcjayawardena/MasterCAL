@@ -82,7 +82,7 @@
     "#adminPanel .rcRow>label{flex:1 1 170px;min-width:0}#adminPanel .rcRow select,#adminPanel .rcRow input{width:100%;box-sizing:border-box}" +
     "#adminPanel .rcRow:has(.rcSlabs){align-items:flex-start}#adminPanel .rcRow:has(.rcSlabs)>label{margin-top:0}" +
     "#adminPanel .rcSlabs{flex:3 1 520px;display:flex;flex-direction:column;gap:8px;min-width:0}#adminPanel .rcSlab{display:grid;grid-template-columns:minmax(120px,210px) minmax(110px,200px) minmax(110px,1fr) auto;gap:10px;align-items:end}" +
-    "#adminPanel .rcSlab>label{max-width:none;min-width:0}#adminPanel .rcSlab .rcNow{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#adminPanel .rcSlab .rcVal{min-width:0}" +
+    "#adminPanel .rcAddLine{grid-template-columns:auto;justify-content:end}#adminPanel .rcSlab>label{max-width:none;min-width:0}#adminPanel .rcSlab .rcNow{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#adminPanel .rcSlab .rcVal{min-width:0}" +
     "@media(max-width:600px){#adminPanel .rcSlab{grid-template-columns:1fr 1fr}}#adminPanel .rcFixed{background:#f4f6f9;color:#334;font-weight:700}#adminPanel .rcFixed.num{text-align:right}" +
     "#adminPanel .rcVal{flex:1 1 140px;min-width:110px}#adminPanel .rcRow .rcNow{align-self:flex-end}" +
     "#adminPanel .rcPendWrap{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}#adminPanel .rcPendTbl{flex:1 1 520px;min-width:0;overflow-x:auto}" +
@@ -447,16 +447,20 @@
       } else {
         if (!prodBy(form.copy)) form.copy = rates.products[0] ? rates.products[0].name : "";
         var src = prodBy(form.copy), ins = {};
-        kids.push(el("div", { className: "rcRow" }, [lbl("Product name", el("input", { type: "text", id: "rcPName", maxLength: 60, placeholder: "e.g. ELECTRIC CAR" })),
-          lbl("Start from the values of", sel(rates.products.map(function (p) { return p.name; }), form.copy, function (v) { form.copy = v; renderRates(); }))]));
-        ["max", "cap", "cat"].forEach(function (g) {
-          kids.push(el("div", { className: "rcSub", text: GROUPS[g] }));
-          kids.push(el("div", { className: "rcRow" }, rates.fields.filter(function (f) { return f.group === g; }).map(function (f) {
-            ins[f.col] = valueInput(f.t, src ? src.cells[f.col].v : "", f.opts, "rcP_" + f.col);
-            return lbl(f.label + (f.t === "pct" ? " (%)" : ""), ins[f.col]);
-          })));
+        /* same layout as Product rates (owner): name + "start from" on the left, one line per value on the right, one ADD */
+        var pname = el("input", { type: "text", id: "rcPName", maxLength: 60, placeholder: "e.g. ELECTRIC CAR", value: form.pname || "", on: ["input", function () { form.pname = this.value; }] });
+        var lines = rates.fields.map(function (f) {
+          ins[f.col] = valueInput(f.t, src ? src.cells[f.col].v : "", f.opts, "rcP_" + f.col);
+          return el("div", { className: "rcSlab" }, [lbl(GROUPS[f.group], el("input", { type: "text", value: f.label + (f.t === "pct" ? " (%)" : ""), readOnly: true, className: "rcFixed", tabIndex: -1 })),
+            el("div", { className: "rcNow", text: src ? (fmtVal(f.t, src.cells[f.col].v) || "—") : "—", title: src ? src.name + ": " + (fmtVal(f.t, src.cells[f.col].v) || "—") : "" }),
+            el("div", { className: "rcVal" }, [ins[f.col]])]);
         });
-        kids.push(el("div", { className: "rcRow" }, [el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
+        var addLine = el("div", { className: "rcSlab rcAddLine" });
+        lines.push(addLine);
+        kids.push(el("div", { className: "rcRow" }, [lbl("Product name", pname),
+          lbl("Start from the values of", sel(rates.products.map(function (p) { return p.name; }), form.copy, function (v) { form.copy = v; renderRates(); })),
+          el("div", { className: "rcSlabs" }, lines)]));
+        addLine.appendChild(el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
           var name = String(document.getElementById("rcPName").value || "").trim().toUpperCase();
           if (!name) { alert("Enter the product name."); return; }
           if (/^[=+\-@]/.test(name)) { alert("The name cannot start with = + - @"); return; }
@@ -468,8 +472,9 @@
             if (v === null) { alert(f.label + ": " + badMsg(f.t)); return; }
             values[f.col] = v; parts.push((f.group === "cap" ? "Capitalised " + f.label.toLowerCase() : f.label) + " " + fmtVal(f.t, v));
           }
+          form.pname = "";
           addPend({ kind: "addProduct", item: "New product · " + name, from: "", to: parts.join(", "), name: name, values: values });
-        }] })]));
+        }] }));
       }
     } else if (form.mode === "addSlab") {
       var cats = svcCats().concat(["__new"]), catSel = sel(cats, cats[0], function (v) { document.getElementById("rcSCatNew").style.display = v === "__new" ? "" : "none"; },
