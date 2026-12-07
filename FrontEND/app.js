@@ -5230,7 +5230,7 @@ function ltvOverMax(cellId, facilityId, maxFacility, labelId) {
    WhatsApp opens WhatsApp with the link; Copy link puts it on the clipboard; More… is the phone's own share sheet. */
 (function () {
   const SHARE_URL = "https://drcjayawardena.github.io/MasterCAL/standalone/";
-  const SHARE_TEXT = "MasterCAL – vehicle leasing rental calculator. Open this link and log in with your WhatsApp number:";
+  const SHARE_TEXT = "MasterCAL – vehicle leasing rental calculator. Open this link, tap 📲 Install to add it to your phone, then log in with your WhatsApp number:";
   const init = function () {
     const btn = document.getElementById("shareBtn"), menu = document.getElementById("shareMenu");
     if (!btn || !menu) return;
