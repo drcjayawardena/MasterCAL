@@ -376,8 +376,10 @@
 
   /* the ADD form (like ADD BULLET PAYMENT) */
   function addForm() {
-    var kids = [], MODES = ["set", "addProduct", "addSlab", "addCharge"],
-        ML = ["✏️ Change a value", "➕ New product", "➕ New service charge slab", "➕ New charge"];
+    /* the service charge slabs ("facility value from") never change (owner): only their minimum charge can be changed */
+    var kids = [], MODES = ["set", "addProduct", "addCharge"],
+        ML = ["✏️ Change a value", "➕ New product", "➕ New charge"];
+    if (MODES.indexOf(form.mode) < 0) form.mode = "set";
     kids.push(el("div", { className: "rcRow" }, [lbl("What to add", sel(MODES, form.mode, function (v) { form.mode = v; renderRates(); }, ML))]));
     if (form.mode === "set") {
       var AREAS = ["product", "service", "charge"];
@@ -388,9 +390,10 @@
         row.push(lbl("Field", sel(rates.fields.map(function (f) { return f.col; }), form.col, function (v) { form.col = v; renderRates(); },
           rates.fields.map(function (f) { return GROUPS[f.group] + " · " + f.label; }))));
       } else if (form.area === "service") {
-        row.push(lbl("Slab", sel(rates.service.map(function (r) { return r.row; }), form.slab, function (v) { form.slab = v; renderRates(); },
-          rates.service.map(function (r) { return r.cat + " · from " + fmtVal("money", r.AS.v); }))));
-        row.push(lbl("Field", sel(["AT", "AS"], form.sfield, function (v) { form.sfield = v; renderRates(); }, ["Minimum service charge", "Facility value from"])));
+        var slabL = lbl("Slab", sel(rates.service.map(function (r) { return r.row; }), form.slab, function (v) { form.slab = v; renderRates(); },
+          rates.service.map(function (r) { return r.cat + " · from " + Number(r.AS.v || 0).toLocaleString("en-US"); })));
+        slabL.style.flex = "2 1 340px"; slabL.style.maxWidth = "none"; row.push(slabL);
+        form.sfield = "AT";
       } else {
         row.push(lbl("Charge", sel(rates.charges.map(function (c) { return c.row; }), form.charge, function (v) { form.charge = v; renderRates(); },
           rates.charges.map(function (c) { return c.cat + " · " + c.name; }))));
