@@ -54,6 +54,11 @@ function doPost(e) {
       const a = body.args || [];
       return json_({ ok: true, data: action === "adminReset" ? adminResetDecide_(a[0], !!a[1]) : standaloneSetRole_(access.who.key, a[0], !!a[1]) });
     }
+    /* Admin tab: create / check the WhatsApp "account approved" template (WhatsApp.gs) */
+    if (action === "adminWaTemplate") {
+      if (!isAdmin_(access.who.key)) return json_({ ok: false, error: "Administrators only." });
+      return json_({ ok: true, data: adminWaTemplate_(String((body.args || [])[0] || "check")) });
+    }
     /* Admin tab "Rates & Charges" (Rates.gs): read / change the rates in the master sheet */
     if (action === "adminRates" || action === "adminRatesSave") {
       if (!isAdmin_(access.who.key)) return json_({ ok: false, error: "Administrators only." });

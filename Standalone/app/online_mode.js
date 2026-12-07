@@ -26,6 +26,9 @@
     "#adminPanel button.ab{padding:6px 12px;border:0;border-radius:6px;font-weight:700;cursor:pointer;margin-right:6px;color:#fff}" +
     "#adminPanel button.ab.ok{background:#1c5e3a}#adminPanel button.ab.no{background:#d8261c}#adminPanel button.ref{background:#fff;border:1px solid #c9d1db;border-radius:8px;padding:8px 12px;cursor:pointer}" +
     "#adminPanel .adMsg{margin:8px 0;font-size:13px;color:#c62828}" +
+    "#adminPanel .adTpl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 10px;padding:8px 10px;border:1px solid #d8dee8;border-radius:8px;background:#f7f9fc;font-size:13px}" +
+    "#adminPanel .adTpl.ok{background:#eaf7ef;border-color:#b9e0c7}" +
+    "#adminPanel .adTpl .adTplTxt{flex:1 1 220px;color:#334}" +
     "#adminPanel .adQuick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;padding:10px;background:#f3f8f5;border:1px solid #d3e6da;border-radius:10px}" +
     "#adminPanel .adQuick b{font-size:13px;color:#1c5e3a;margin-right:4px}#adminPanel .adQuick input{flex:1 1 180px;min-width:0}" +
     "#adminPanel .adPub{margin-bottom:14px;padding:12px;background:#fff;border:1px solid #d5dbe3;border-radius:10px}" +
@@ -80,7 +83,7 @@
   var tab = document.querySelector('.tab[data-tab=admin]'), panel = document.getElementById("adminPanel");
   var users = [], filter = "WAITING", q = "", pub = { busy: false, ok: false, text: "" }, sheetUrl = "";
   /* the user just approved: a "Send on WhatsApp" box tells them (WhatsApp opens with the message ready; the admin taps Send) */
-  var notifyUser = null, APP_LINK = "https://drcjayawardena.github.io/MasterCAL/standalone/";
+  var notifyUser = null, notifyWhy = "", APP_LINK = "https://drcjayawardena.github.io/MasterCAL/standalone/";
   function waNotifyUrl(u) {
     var d = String(u.key || "").replace(/^wa:/i, "").replace(/\D/g, "");
     var txt = "Hello" + (u.name ? " " + u.name : "") + ", your MasterCAL account has been approved ✅\n\n" +
@@ -92,10 +95,30 @@
   function notifyBox() {
     var u = notifyUser;
     return el("div", { className: "adNotify" }, [
-      el("span", { text: "✅ " + (u.name || u.phone) + " (" + u.phone + ") is approved. Let them know:" }),
+      el("span", { text: "✅ " + (u.name || u.phone) + " (" + u.phone + ") is approved. Let them know:" + (notifyWhy ? " (automatic message not sent: " + notifyWhy + ")" : "") }),
       el("a", { className: "ab ok", href: waNotifyUrl(u), target: "_blank", rel: "noopener", text: "📩 Send on WhatsApp",
                 on: ["click", function () { setTimeout(function () { notifyUser = null; render(); }, 400); }] }),
       el("button", { type: "button", className: "ref", text: "Not now", on: ["click", function () { notifyUser = null; render(); }] })]);
+  }
+  /* WhatsApp "account approved" template (sent automatically on approve once Meta approves it) */
+  var waTpl = { status: "", reason: "", busy: false, msg: "", loaded: false };
+  var TPL_TXT = { APPROVED: "✅ Approved by Meta — new users get the message automatically when you approve them.",
+                  PENDING: "⏳ Waiting for Meta to approve it (usually minutes, sometimes up to 24 hours). Tap Check later.",
+                  IN_APPEAL: "⏳ In appeal at Meta.", REJECTED: "❌ Rejected by Meta", PAUSED: "⏸ Paused by Meta", DISABLED: "❌ Disabled by Meta",
+                  NONE: "Not created yet. Tap 'Create template' to send it to Meta for approval." };
+  function waTplCall(what) {
+    waTpl.busy = true; waTpl.msg = what === "create" ? "Sending the template to Meta…" : "Checking…"; render();
+    api("adminWaTemplate", [what]).then(function (r) { waTpl = { status: r.status, reason: r.reason || "", busy: false, msg: "", loaded: true }; render(); })
+      .catch(function (e) { waTpl.busy = false; waTpl.loaded = true; waTpl.msg = e.message || "Failed."; render(); });
+  }
+  function waTplBox() {
+    var st = waTpl.status, txt = waTpl.msg || (st ? (TPL_TXT[st] || st) + (waTpl.reason ? " (" + waTpl.reason + ")" : "") : "Not checked yet.");
+    var kids = [el("b", { text: "📩 WhatsApp 'account approved' message:" }), el("span", { className: "adTplTxt", text: " " + txt })];
+    if (!waTpl.busy && st !== "APPROVED") {
+      if (!st || st === "NONE") kids.push(el("button", { className: "ab ok", type: "button", text: "Create template", on: ["click", function () { waTplCall("create"); }] }));
+      kids.push(el("button", { className: "ref", type: "button", text: "Check", on: ["click", function () { waTplCall("check"); }] }));
+    }
+    return el("div", { className: "adTpl" + (st === "APPROVED" ? " ok" : "") }, kids);
   }
   /* Rates & Charges: rates = data from the server (adminRates); the ADDed changes are kept in pend (below) until saved */
   var view = "users", rates = null, ratesMsg = "", product = "", saving = false;
@@ -151,8 +174,10 @@
                             on: ["keydown", function (e) { if (e.key === "Enter") quickApprove(go); }] });
     var go = el("button", { className: "ab ok", type: "button", text: "Approve", on: ["click", function () { quickApprove(this); }] });
     panel.appendChild(el("div", { className: "adQuick" }, [el("b", { text: "Approve by number:" }), num, go]));
-    panel.appendChild(el("div", { className: "adMsg", id: "adMsg", text: msg || "" }));
+    panel.appendChild(el("div", { className: "adMsg", id: "adMsg", text: msg || "", style: /^✅/.test(msg || "") ? "color:#1c5e3a" : "" }));
     if (notifyUser) panel.appendChild(notifyBox());
+    panel.appendChild(waTplBox());
+    if (!waTpl.loaded && !waTpl.busy) { waTpl.loaded = true; setTimeout(function () { waTplCall("check"); }, 0); }
     panel.appendChild(el("div", { className: "adHead" }, [
       el("h2", { text: "Users" + (pending ? " · " + pending + " waiting" : "") + (resets ? " · " + resets + " password reset" + (resets > 1 ? "s" : "") : "") }), sel, search,
       el("button", { className: "ref", text: "Refresh", on: ["click", load] })]));
@@ -185,7 +210,11 @@
   }
   function setStatus(u, status, btn) {
     btn.disabled = true;
-    api("adminSetStatus", [u.key, status]).then(function () { u.status = status; notifyUser = status === "APPROVED" ? u : null; render(u.name + " → " + status); })
+    api("adminSetStatus", [u.key, status]).then(function (r) {
+      r = r || {}; u.status = status;
+      /* the server sent the WhatsApp message itself (template approved by Meta): nothing more to do */
+      if (r.notified) { notifyUser = null; render("✅ " + (u.name || u.phone) + " → APPROVED · WhatsApp message sent automatically."); return; }
+      notifyUser = status === "APPROVED" ? u : null; notifyWhy = r.notifyWhy || ""; render(u.name + " → " + status); })
       .catch(function (e) { btn.disabled = false; var m = document.getElementById("adMsg"); if (m) m.textContent = e.message || "Failed."; });
   }
   function say(t) { var m = document.getElementById("adMsg"); if (m) m.textContent = t; }
