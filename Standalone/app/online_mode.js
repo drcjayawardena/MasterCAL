@@ -105,14 +105,15 @@
   var TPL_TXT = { APPROVED: "✅ Approved by Meta — new users get the message automatically when you approve them.",
                   PENDING: "⏳ Waiting for Meta to approve it (usually minutes, sometimes up to 24 hours). Tap Check later.",
                   IN_APPEAL: "⏳ In appeal at Meta.", REJECTED: "❌ Rejected by Meta", PAUSED: "⏸ Paused by Meta", DISABLED: "❌ Disabled by Meta",
-                  NONE: "Not created yet. Tap 'Create template' to send it to Meta for approval." };
+                  NONE: "Not created yet. Tap 'Create template' to send it to Meta for approval.",
+                  MANUAL: "Meta does not let the app create or check templates for this account. Create 'mastercal_account_approved' in WhatsApp Manager → Message templates. Once Meta approves it, approving a user sends it automatically." };
   function waTplCall(what) {
     waTpl.busy = true; waTpl.msg = what === "create" ? "Sending the template to Meta…" : "Checking…"; render();
     api("adminWaTemplate", [what]).then(function (r) { waTpl = { status: r.status, reason: r.reason || "", busy: false, msg: "", loaded: true }; render(); })
       .catch(function (e) { waTpl.busy = false; waTpl.loaded = true; waTpl.msg = e.message || "Failed."; render(); });
   }
   function waTplBox() {
-    var st = waTpl.status, txt = waTpl.msg || (st ? (TPL_TXT[st] || st) + (waTpl.reason ? " (" + waTpl.reason + ")" : "") : "Not checked yet.");
+    var st = waTpl.status, txt = waTpl.msg || (st ? (TPL_TXT[st] || st) + (waTpl.reason && st !== "MANUAL" ? " (" + waTpl.reason + ")" : "") : "Not checked yet.");
     var kids = [el("b", { text: "📩 WhatsApp 'account approved' message:" }), el("span", { className: "adTplTxt", text: " " + txt })];
     if (!waTpl.busy && st !== "APPROVED") {
       if (!st || st === "NONE") kids.push(el("button", { className: "ab ok", type: "button", text: "Create template", on: ["click", function () { waTplCall("create"); }] }));

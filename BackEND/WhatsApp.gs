@@ -166,7 +166,7 @@ function waApprovedTemplateCreate_() {
   const cur = waApprovedTemplateStatus_();
   if (cur.status !== "NONE") return cur;                /* already sent to Meta: just report its status */
   const r = waGraph_("post", waWabaId_() + "/message_templates", {
-    name: WA_APPROVED_TEMPLATE, category: "UTILITY", language: waProp_("WA_LANG", "en"),
+    name: WA_APPROVED_TEMPLATE, category: "UTILITY", language: waProp_("WA_APPROVED_LANG", "en"),
     components: [{ type: "BODY", text: WA_APPROVED_BODY, example: { body_text: [["Nimal"]] } }]
   });
   if (r.code < 200 || r.code >= 300) throw new Error("Meta did not accept the template: " + (r.error || "error " + r.code));
@@ -175,9 +175,19 @@ function waApprovedTemplateCreate_() {
   return { name: WA_APPROVED_TEMPLATE, status: st, reason: "" };
 }
 
-/* Admin tab action adminWaTemplate: args[0] = "create" | "check" */
+/* Admin tab action adminWaTemplate: args[0] = "create" | "check".
+   Some WhatsApp accounts / tokens do not allow template management through the API ("This API is not
+   supported…"): then the template is made by hand in WhatsApp Manager, and status MANUAL is returned
+   (APPROVED once a message has been sent with it successfully). */
 function adminWaTemplate_(what) {
-  return what === "create" ? waApprovedTemplateCreate_() : waApprovedTemplateStatus_();
+  try {
+    return what === "create" ? waApprovedTemplateCreate_() : waApprovedTemplateStatus_();
+  } catch (e) {
+    const msg = String(e.message || e);
+    if (/not set up/i.test(msg)) throw e;
+    if (waProp_("WA_APPROVED_TPL_STATUS", "") === "APPROVED") return { name: WA_APPROVED_TEMPLATE, status: "APPROVED", reason: "" };
+    return { name: WA_APPROVED_TEMPLATE, status: "MANUAL", reason: msg.slice(0, 200) };
+  }
 }
 
 /* Called after a user is approved. Never throws: returns {notified, why}. */
@@ -185,15 +195,18 @@ function waNotifyApproved_(key, name) {
   try {
     if (!waProp_("WA_TOKEN", "") || !waProp_("WA_PHONE_ID", "")) return { notified: false, why: "WhatsApp is not set up." };
     if (waProp_("WA_APPROVED_TPL_STATUS", "") !== "APPROVED") {
-      /* the stored status may be old: ask Meta again (cheap, only until it is approved) */
-      if (waApprovedTemplateStatus_().status !== "APPROVED") return { notified: false, why: "The 'account approved' template is not approved by Meta yet." };
+      /* the stored status may be old: ask Meta again (cheap, only until it is approved).
+         If Meta does not let us read templates (made by hand in WhatsApp Manager), just try to send. */
+      let st = "";
+      try { st = waApprovedTemplateStatus_().status; } catch (e) { st = "UNKNOWN"; }
+      if (st !== "APPROVED" && st !== "UNKNOWN") return { notified: false, why: "The 'account approved' template is not approved by Meta yet." };
     }
     const to = String(key || "").replace(/^wa:/i, "").replace(/\D/g, "");
     if (!/^\d{10,15}$/.test(to)) return { notified: false, why: "Not a WhatsApp number." };
     const first = String(name || "").trim().replace(/\s+/g, " ").slice(0, 40) || "there";
     const r = waGraph_("post", waProp_("WA_PHONE_ID", "") + "/messages", {
       messaging_product: "whatsapp", to: to, type: "template",
-      template: { name: WA_APPROVED_TEMPLATE, language: { code: waProp_("WA_LANG", "en") },
+      template: { name: WA_APPROVED_TEMPLATE, language: { code: waProp_("WA_APPROVED_LANG", "en") },
                   components: [{ type: "body", parameters: [{ type: "text", text: first }] }] }
     });
     if (r.code < 200 || r.code >= 300) {
@@ -201,6 +214,7 @@ function waNotifyApproved_(key, name) {
       if (/template/i.test(r.error)) PropertiesService.getScriptProperties().deleteProperty("WA_APPROVED_TPL_STATUS");
       return { notified: false, why: "WhatsApp: " + (r.error || "error " + r.code).slice(0, 150) };
     }
+    PropertiesService.getScriptProperties().setProperty("WA_APPROVED_TPL_STATUS", "APPROVED");
     return { notified: true };
   } catch (e) {
     return { notified: false, why: String(e.message || e).slice(0, 200) };
