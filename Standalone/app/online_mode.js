@@ -61,13 +61,23 @@
     "#rcModal td{padding:7px 8px;border-bottom:1px solid #eef1f5}#rcModal td.o{color:#c62828;text-decoration:line-through}#rcModal td.n{color:#1c5e3a;font-weight:700}" +
     "#rcModal .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}#rcModal .btns button{height:40px;padding:0 16px;border-radius:8px;font-weight:700;cursor:pointer}" +
     "#rcModal .btns .go{background:#1c5e3a;color:#fff;border:0}#rcModal .btns .no{background:#fff;border:1px solid #c9d1db}" +
+    "#adminPanel .rcRow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px}" +
+    "#adminPanel .rcL{display:flex;flex-direction:column;gap:4px;flex:1 1 170px;min-width:0;max-width:340px}#adminPanel .rcL>span{font-size:11px;font-weight:700;color:#445;text-transform:uppercase}" +
+    "#adminPanel .rcL select,#adminPanel .rcL input{width:100%}#adminPanel .rcL>div{display:flex;flex-direction:column;gap:6px}" +
+    "#adminPanel .rcNow{flex:0 0 auto;align-self:center;font-size:14px;font-weight:700;color:#1c5e3a;background:#f3f8f5;border:1px solid #d3e6da;border-radius:8px;padding:8px 12px}" +
+    "#adminPanel .rcAdd{height:38px;padding:0 22px!important;margin:0!important;letter-spacing:.06em}" +
+    "#adminPanel .rcSub{font-size:12px;font-weight:700;color:#1c5e3a;text-transform:uppercase;margin:4px 0 6px;border-top:1px dashed #d5dbe3;padding-top:8px}" +
+    "#adminPanel .rcHint{font-size:12px;color:#778}#adminPanel .rcBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}#adminPanel .rcBtns .ab{padding:9px 16px;margin:0}" +
+    "#adminPanel .rcPend td.o{color:#c62828}#adminPanel .rcPend td.n{color:#1c5e3a;font-weight:700}#adminPanel .rcPend button.ab{padding:4px 10px;margin:0}" +
+    "#adminPanel .rcTap{cursor:pointer}#adminPanel .rcTap:hover{background:#f3f8f5}#adminPanel .rcV{font-weight:700;color:#1b1b1b;font-size:14px;white-space:nowrap}" +
+    "#adminPanel .rcForm{border:2px solid #1c5e3a}" +
     "#adminPanel .rcLog td{font-size:12px}#adminPanel .rcLog td.o{color:#c62828}#adminPanel .rcLog td.n{color:#1c5e3a;font-weight:700}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   var tab = document.querySelector('.tab[data-tab=admin]'), panel = document.getElementById("adminPanel");
   var users = [], filter = "WAITING", q = "", pub = { busy: false, ok: false, text: "" }, sheetUrl = "";
-  /* Rates & Charges: rates = data from the server (adminRates), edits = { id: new value } not saved yet */
-  var view = "users", rates = null, ratesMsg = "", product = "", edits = {}, saving = false;
+  /* Rates & Charges: rates = data from the server (adminRates); the ADDed changes are kept in pend (below) until saved */
+  var view = "users", rates = null, ratesMsg = "", product = "", saving = false;
 
   var FILTERS = { WAITING: "Waiting (new + resets)", PENDING: "New (pending)", RESET: "Reset requests", APPROVED: "Approved",
                   ADMIN: "Admins", BLOCKED: "Blocked", ALL: "All users" };
@@ -242,20 +252,20 @@
        fields:   [{col:"BA", label, t, group:"max"|"cap"|"cat", opts?}]       product table CALCULATOR_TEMPLATE AY:BL
        products: [{name, row, cells:{BA:{v, lock}, ...}}]
        service:  [{row, cat, AS:{v,lock}, AT:{v,lock}}]                     minimum service charge slabs AR:AT
-       charges:  [{row, cat, name, C:{v,lock}}]                              Charges tab
-       log:      [{when, who, item, from, to}]
+       charges:  [{row, cat, name, C:{v,lock}}]                              Charges tab (first block)
+       log:      [{when, who, item, from, to}]   limits: {maxProducts, freeProducts}
      t: "money" | "pct" (v is a fraction, 0.7 = 70%) | "int" | "yesno" | "list". lock = the cell holds a formula.
-     Every editable cell is known by its id "SHEET!A1"; edits = { id: new value } not saved yet. */
-  var TPL = "CALCULATOR_TEMPLATE", meta = {};
+     Like ADD BULLET PAYMENT: each change / new row is ADDed to the "Changes to save" list one by one, then saved together.
+     pend = [{ kind:"set"|"addProduct"|"addSlab"|"addCharge", id?, item, from, to, ...payload }] */
+  var TPL = "CALCULATOR_TEMPLATE", pend = [], form = { mode: "set", area: "product", prod: "", col: "BA", slab: "", sfield: "AT", charge: "", copy: "" };
   function fmtVal(t, v) {
     if (v === "" || v == null) return "";
-    if (t === "yesno" || t === "list") return String(v);
+    if (t === "yesno" || t === "list" || t === "text") return String(v);
     var n = Number(v); if (isNaN(n)) return String(v);
     if (t === "pct") return (Math.round(n * 1e6) / 1e4) + "%";
     if (t === "int") return String(Math.round(n));
     return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
-  /* what the input box shows (percent as 70, not 0.7) and back */
   function toBox(t, v) { if (v === "" || v == null) return ""; if (t === "pct") return String(Math.round(Number(v) * 1e6) / 1e4); return String(v); }
   function fromBox(t, x) {
     if (t === "yesno" || t === "list") return String(x);
@@ -265,112 +275,232 @@
     if (t === "pct" && n > 100) return null;
     return t === "pct" ? Math.round(n * 1e4) / 1e6 : (t === "int" ? Math.round(n) : n);
   }
+  function badMsg(t) { return t === "pct" ? "Please enter a percentage between 0 and 100." : "Please enter a valid number (0 or more)."; }
   function same(a, b) { return String(a) === String(b) || (a !== "" && b !== "" && Number(a) === Number(b)); }
-  function editCount() { return Object.keys(edits).length; }
-  /* meta[id] = { item, t, v } for the review list */
-  function buildMeta() {
-    meta = {};
-    rates.products.forEach(function (p) { rates.fields.forEach(function (f) { var c = p.cells[f.col]; if (c) meta[TPL + "!" + f.col + p.row] = { item: p.name + " · " + GROUPS[f.group] + " " + f.label.toLowerCase(), t: f.t, v: c.v }; }); });
-    (rates.service || []).forEach(function (r) {
-      if (r.AS) meta[TPL + "!AS" + r.row] = { item: "Service charge · " + r.cat + " · facility from", t: "money", v: r.AS.v };
-      if (r.AT) meta[TPL + "!AT" + r.row] = { item: "Service charge · " + r.cat + " · from " + fmtVal("money", r.AS ? r.AS.v : "") + " · minimum", t: "money", v: r.AT.v };
-    });
-    (rates.charges || []).forEach(function (c) { meta["Charges!C" + c.row] = { item: c.cat + " · " + c.name, t: "money", v: c.C.v }; });
+  function fieldBy(col) { return rates.fields.filter(function (f) { return f.col === col; })[0]; }
+  function prodBy(name) { return rates.products.filter(function (p) { return p.name === name; })[0]; }
+  var GROUPS = { max: "Maximum", cap: "Capitalised", cat: "Category" };
+  function svcCats() { var o = []; rates.service.forEach(function (r) { if (o.indexOf(r.cat) < 0) o.push(r.cat); }); pend.forEach(function (c) { if (c.kind === "addSlab" && o.indexOf(c.cat) < 0) o.push(c.cat); }); return o; }
+  function chgCats() { var o = []; rates.charges.forEach(function (r) { if (r.cat && o.indexOf(r.cat) < 0) o.push(r.cat); }); return o; }
+  /* the editable cell the "Change a value" form points at: { id, item, t, cell, opts } */
+  function target() {
+    if (form.area === "product") {
+      var p = prodBy(form.prod) || rates.products[0], f = fieldBy(form.col) || rates.fields[0];
+      if (!p || !f) return null;
+      return { id: TPL + "!" + f.col + p.row, item: p.name + " · " + GROUPS[f.group] + " " + f.label.toLowerCase(), t: f.t, cell: p.cells[f.col], opts: f.opts };
+    }
+    if (form.area === "service") {
+      var r = rates.service.filter(function (x) { return String(x.row) === String(form.slab); })[0] || rates.service[0];
+      if (!r) return null;
+      return { id: TPL + "!" + form.sfield + r.row, t: "money", cell: r[form.sfield],
+               item: "Service charge · " + r.cat + " · from " + fmtVal("money", r.AS.v) + (form.sfield === "AT" ? " · minimum" : " · facility from") };
+    }
+    var c = rates.charges.filter(function (x) { return String(x.row) === String(form.charge); })[0] || rates.charges[0];
+    if (!c) return null;
+    return { id: "Charges!C" + c.row, item: c.cat + " · " + c.name, t: "money", cell: c.C };
   }
-  /* one editable value: <input> or <select>, yellow + "was …" once changed, 🔒 when it is a formula */
-  function box(id, t, cell, opts) {
-    var ch = edits.hasOwnProperty(id), cur = ch ? edits[id] : cell.v, input;
+  function lbl(text, kid) { return el("label", { className: "rcL" }, [el("span", { text: text }), kid]); }
+  function sel(list, cur, onch, labels) {
+    return el("select", { on: ["change", function () { onch(this.value); }] }, list.map(function (v, i) {
+      var o = el("option", { value: v, text: labels ? labels[i] : v }); if (String(v) === String(cur)) o.selected = true; return o; }));
+  }
+  function valueInput(t, v, opts, id) {
     if (t === "yesno" || t === "list") {
       var list = t === "yesno" ? ["YES", "NO"] : (opts || []).slice();
-      if (list.indexOf(String(cur)) < 0) list.unshift(String(cur));
-      input = el("select", { disabled: !!cell.lock }, list.map(function (o) { var op = el("option", { value: o, text: o }); if (String(cur) === o) op.selected = true; return op; }));
-    } else input = el("input", { type: "text", inputMode: "decimal", value: toBox(t, cur), disabled: !!cell.lock });
-    input.addEventListener("change", function () {
-      var v = fromBox(t, this.value);
-      if (v === null) { alert(t === "pct" ? "Please enter a percentage between 0 and 100." : "Please enter a valid number (0 or more)."); this.value = toBox(t, cur); return; }
-      if (same(cell.v, v)) delete edits[id]; else edits[id] = v;
-      setTimeout(renderRates, 0);   /* not inside the change event: the box is being left (blur) */
-    });
-    var kids = [el("div", { className: "rcIn" + (t === "list" ? " wide" : "") }, [input, el("span", { className: "u", text: t === "pct" ? "%" : "" })])];
-    if (ch) kids.push(el("span", { className: "rcWas", text: "was " + fmtVal(t, cell.v) }));
-    else if (cell.lock) kids.push(el("span", { className: "rcLock", text: "🔒 formula" }));
-    return { node: el("div", {}, kids), changed: ch };
+      if (v !== "" && v != null && list.indexOf(String(v)) < 0) list.unshift(String(v));
+      var s1 = sel(list, v, function () {}); s1.id = id; return s1;
+    }
+    return el("input", { type: "text", inputMode: "decimal", id: id, value: toBox(t, v), placeholder: t === "pct" ? "%" : "" });
   }
-  var GROUPS = { max: "Maximum", cap: "Capitalised", cat: "Category" };
+  function addPend(c) {
+    if (c.kind === "set") pend = pend.filter(function (x) { return !(x.kind === "set" && x.id === c.id); });
+    pend.push(c); ratesMsg = ""; renderRates();
+  }
+
+  /* the ADD form (like ADD BULLET PAYMENT) */
+  function addForm() {
+    var kids = [], MODES = ["set", "addProduct", "addSlab", "addCharge"],
+        ML = ["✏️ Change a value", "➕ New product", "➕ New service charge slab", "➕ New charge"];
+    kids.push(el("div", { className: "rcRow" }, [lbl("What to add", sel(MODES, form.mode, function (v) { form.mode = v; renderRates(); }, ML))]));
+    if (form.mode === "set") {
+      var AREAS = ["product", "service", "charge"];
+      var row = [lbl("Area", sel(AREAS, form.area, function (v) { form.area = v; renderRates(); }, ["Product rates", "Minimum service charge", "Charges"]))];
+      if (form.area === "product") {
+        if (!prodBy(form.prod)) form.prod = rates.products[0] ? rates.products[0].name : "";
+        row.push(lbl("Product", sel(rates.products.map(function (p) { return p.name; }), form.prod, function (v) { form.prod = v; renderRates(); })));
+        row.push(lbl("Field", sel(rates.fields.map(function (f) { return f.col; }), form.col, function (v) { form.col = v; renderRates(); },
+          rates.fields.map(function (f) { return GROUPS[f.group] + " · " + f.label; }))));
+      } else if (form.area === "service") {
+        row.push(lbl("Slab", sel(rates.service.map(function (r) { return r.row; }), form.slab, function (v) { form.slab = v; renderRates(); },
+          rates.service.map(function (r) { return r.cat + " · from " + fmtVal("money", r.AS.v); }))));
+        row.push(lbl("Field", sel(["AT", "AS"], form.sfield, function (v) { form.sfield = v; renderRates(); }, ["Minimum service charge", "Facility value from"])));
+      } else {
+        row.push(lbl("Charge", sel(rates.charges.map(function (c) { return c.row; }), form.charge, function (v) { form.charge = v; renderRates(); },
+          rates.charges.map(function (c) { return c.cat + " · " + c.name; }))));
+      }
+      kids.push(el("div", { className: "rcRow" }, row));
+      var tg = target();
+      if (tg) {
+        var now = el("div", { className: "rcNow", text: "Now: " + (fmtVal(tg.t, tg.cell.v) || "(empty)") });
+        if (tg.cell.lock) { kids.push(el("div", { className: "rcRow" }, [now, el("span", { className: "rcLock", text: "🔒 This value is a formula: it cannot be changed here." })])); }
+        else {
+          var inp = valueInput(tg.t, tg.cell.v, tg.opts, "rcNew");
+          kids.push(el("div", { className: "rcRow" }, [now, lbl("New value" + (tg.t === "pct" ? " (%)" : ""), inp),
+            el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
+              var v = fromBox(tg.t, inp.value);
+              if (v === null) { alert(badMsg(tg.t)); return; }
+              if (same(tg.cell.v, v)) { alert("This is the same as the current value."); return; }
+              addPend({ kind: "set", id: tg.id, item: tg.item, from: fmtVal(tg.t, tg.cell.v), to: fmtVal(tg.t, v), value: v, old: tg.cell.v });
+            }] })]));
+        }
+      }
+    } else if (form.mode === "addProduct") {
+      var lim = rates.limits || {}, used = pend.filter(function (c) { return c.kind === "addProduct"; }).length;
+      if (lim.freeProducts != null && lim.freeProducts - used <= 0) {
+        kids.push(el("div", { className: "rcLock", text: "The product table is full (" + lim.maxProducts + " products): a new product cannot be added here." }));
+      } else {
+        if (!prodBy(form.copy)) form.copy = rates.products[0] ? rates.products[0].name : "";
+        var src = prodBy(form.copy), ins = {};
+        kids.push(el("div", { className: "rcRow" }, [lbl("Product name", el("input", { type: "text", id: "rcPName", maxLength: 60, placeholder: "e.g. ELECTRIC CAR" })),
+          lbl("Start from the values of", sel(rates.products.map(function (p) { return p.name; }), form.copy, function (v) { form.copy = v; renderRates(); }))]));
+        ["max", "cap", "cat"].forEach(function (g) {
+          kids.push(el("div", { className: "rcSub", text: GROUPS[g] }));
+          kids.push(el("div", { className: "rcRow" }, rates.fields.filter(function (f) { return f.group === g; }).map(function (f) {
+            ins[f.col] = valueInput(f.t, src ? src.cells[f.col].v : "", f.opts, "rcP_" + f.col);
+            return lbl(f.label + (f.t === "pct" ? " (%)" : ""), ins[f.col]);
+          })));
+        });
+        kids.push(el("div", { className: "rcRow" }, [el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
+          var name = String(document.getElementById("rcPName").value || "").trim().toUpperCase();
+          if (!name) { alert("Enter the product name."); return; }
+          if (/^[=+\-@]/.test(name)) { alert("The name cannot start with = + - @"); return; }
+          var taken = rates.products.some(function (p) { return p.name.toUpperCase() === name; }) || pend.some(function (c) { return c.kind === "addProduct" && c.name === name; });
+          if (taken) { alert(name + " already exists."); return; }
+          var values = {}, parts = [];
+          for (var i = 0; i < rates.fields.length; i++) {
+            var f = rates.fields[i], v = fromBox(f.t, ins[f.col].value);
+            if (v === null) { alert(f.label + ": " + badMsg(f.t)); return; }
+            values[f.col] = v; parts.push((f.group === "cap" ? "Capitalised " + f.label.toLowerCase() : f.label) + " " + fmtVal(f.t, v));
+          }
+          addPend({ kind: "addProduct", item: "New product · " + name, from: "", to: parts.join(", "), name: name, values: values });
+        }] })]));
+      }
+    } else if (form.mode === "addSlab") {
+      var cats = svcCats().concat(["__new"]), catSel = sel(cats, cats[0], function (v) { document.getElementById("rcSCatNew").style.display = v === "__new" ? "" : "none"; },
+        svcCats().concat(["➕ New category…"]));
+      var catNew = el("input", { type: "text", id: "rcSCatNew", maxLength: 80, placeholder: "New category name", style: "display:none" });
+      var fromIn = el("input", { type: "text", inputMode: "decimal", placeholder: "e.g. 3000000" }), minIn = el("input", { type: "text", inputMode: "decimal", placeholder: "e.g. 20000" });
+      kids.push(el("div", { className: "rcRow" }, [lbl("Charges category", el("div", {}, [catSel, catNew])), lbl("Facility value from (Rs)", fromIn), lbl("Minimum service charge (Rs)", minIn),
+        el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
+          var cat = catSel.value === "__new" ? String(catNew.value || "").trim() : catSel.value;
+          if (!cat) { alert("Enter the category name."); return; }
+          if (/^[=+\-@]/.test(cat)) { alert("The name cannot start with = + - @"); return; }
+          var fr = fromBox("money", fromIn.value), mn = fromBox("money", minIn.value);
+          if (fr === null || mn === null) { alert(badMsg("money")); return; }
+          var dup = rates.service.some(function (r) { return r.cat === cat && Number(r.AS.v) === fr; }) || pend.some(function (c) { return c.kind === "addSlab" && c.cat === cat && c.from_ === fr; });
+          if (dup) { alert("This category already has a slab from " + fmtVal("money", fr) + ". Use ✏️ Change a value instead."); return; }
+          addPend({ kind: "addSlab", item: "New service charge · " + cat, from: "", to: "from " + fmtVal("money", fr) + " → minimum " + fmtVal("money", mn), cat: cat, from_: fr, min: mn });
+        }] })]));
+      kids.push(el("div", { className: "rcHint", text: "The slabs of each category are kept in order of \"facility value from\" automatically." }));
+    } else {
+      var cc = chgCats(), cSel = sel(cc, cc[0], function () {});
+      var nIn = el("input", { type: "text", maxLength: 60, placeholder: "e.g. TRANSFER FEE" }), aIn = el("input", { type: "text", inputMode: "decimal", placeholder: "e.g. 5000" });
+      kids.push(el("div", { className: "rcRow" }, [lbl("Category", cSel), lbl("Charge name", nIn), lbl("Amount (Rs)", aIn),
+        el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
+          var nm = String(nIn.value || "").trim().toUpperCase();
+          if (!nm) { alert("Enter the charge name."); return; }
+          if (/^[=+\-@]/.test(nm)) { alert("The name cannot start with = + - @"); return; }
+          if (rates.charges.some(function (c) { return String(c.name).toUpperCase() === nm; }) || pend.some(function (c) { return c.kind === "addCharge" && c.name === nm; })) { alert(nm + " already exists."); return; }
+          var am = fromBox("money", aIn.value);
+          if (am === null) { alert(badMsg("money")); return; }
+          addPend({ kind: "addCharge", item: "New charge · " + cSel.value + " · " + nm, from: "", to: fmtVal("money", am), cat: cSel.value, name: nm, amount: am });
+        }] })]));
+    }
+    return el("div", { className: "rcCard rcForm" }, [el("h3", { text: "Add a change" })].concat(kids));
+  }
+  /* the list of ADDed changes (like the Bullet Payment Schedule) */
+  function pendCard() {
+    var body = el("tbody");
+    pend.forEach(function (c, i) {
+      body.appendChild(el("tr", {}, [el("td", { text: String(i + 1) }), el("td", { text: c.item, style: "white-space:normal" }),
+        el("td", { className: "o", text: c.from || "—" }), el("td", { className: "n", text: c.to, style: "white-space:normal" }),
+        el("td", {}, [el("button", { type: "button", className: "ab no", text: "✕", title: "Remove", on: ["click", function () { pend.splice(i, 1); renderRates(); }] })])]));
+    });
+    if (!pend.length) body.appendChild(el("tr", {}, [el("td", { colSpan: 5, text: "Nothing added yet. Use ADD above, one change at a time.", style: "color:#778;white-space:normal" })]));
+    var kids = [el("h3", { text: "Changes to save (" + pend.length + ")" }), el("div", { style: "overflow-x:auto" }, [el("table", { className: "rcPend" }, [
+      el("thead", {}, [el("tr", {}, ["#", "What", "Old", "New", ""].map(function (h) { return el("th", { text: h }); }))]), body])])];
+    if (pend.length) kids.push(el("div", { className: "rcBtns" }, [
+      el("button", { type: "button", className: "ref", text: "Clear all", on: ["click", function () { if (window.confirm("Remove all " + pend.length + " changes from the list?")) { pend = []; renderRates(); } }] }),
+      el("button", { type: "button", className: "ab ok", text: "Review & Save", disabled: saving, on: ["click", review] })]));
+    return el("div", { className: "rcCard" }, kids);
+  }
+  /* current values (read only); tapping a value fills the "Change a value" form */
+  function pick(area, a, b) {
+    form.mode = "set"; form.area = area;
+    if (area === "product") { form.prod = a; form.col = b; } else if (area === "service") { form.slab = a; form.sfield = b; } else form.charge = a;
+    renderRates();
+    var f = document.querySelector("#adminPanel .rcForm"); if (f) f.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(function () { var n = document.getElementById("rcNew"); if (n) n.focus(); }, 300);
+  }
+  function viewCards() {
+    var out = [], names = rates.products.map(function (p) { return p.name; });
+    if (names.indexOf(product) < 0) product = names[0] || "";
+    var p = prodBy(product);
+    out.push(el("div", { className: "rcPick" }, [el("b", { text: "Current rates — product:" }),
+      sel(names, product, function (v) { product = v; renderRates(); })]));
+    if (p) ["max", "cap", "cat"].forEach(function (g) {
+      out.push(el("div", { className: "rcCard" }, [el("h3", { text: GROUPS[g] + " — " + p.name }), el("div", { className: "rcGrid" },
+        rates.fields.filter(function (f) { return f.group === g; }).map(function (f) {
+          var c = p.cells[f.col];
+          return el("div", { className: "rcF rcTap" + (c.lock ? " lock" : ""), title: c.lock ? "Formula" : "Tap to change", on: ["click", function () { pick("product", p.name, f.col); }] },
+            [el("label", { text: f.label }), el("span", { className: "rcV", text: (fmtVal(f.t, c.v) || "—") + (c.lock ? " 🔒" : " ✏️") })]);
+        }))]));
+    });
+    var sb = el("tbody"), last = "";
+    rates.service.forEach(function (r) {
+      sb.appendChild(el("tr", { style: r.cat !== last ? "border-top:2px solid #d5dbe3" : "" }, [el("td", { text: r.cat !== last ? r.cat : "", style: "white-space:normal;min-width:180px;font-size:12px" }),
+        el("td", { className: "rcTap", text: fmtVal("money", r.AS.v) + (r.AS.lock ? " 🔒" : " ✏️"), on: ["click", function () { pick("service", r.row, "AS"); }] }),
+        el("td", { className: "rcTap", text: fmtVal("money", r.AT.v) + (r.AT.lock ? " 🔒" : " ✏️"), on: ["click", function () { pick("service", r.row, "AT"); }] })]));
+      last = r.cat;
+    });
+    out.push(el("div", { className: "rcCard" }, [el("h3", { text: "Minimum service charge" }), el("div", { style: "overflow-x:auto" }, [
+      el("table", {}, [el("thead", {}, [el("tr", {}, ["Charges category", "Facility value from (Rs)", "Minimum service charge (Rs)"].map(function (h) { return el("th", { text: h }); }))]), sb])])]));
+    var cb = el("tbody");
+    rates.charges.forEach(function (c) {
+      cb.appendChild(el("tr", {}, [el("td", { text: c.cat }), el("td", { text: c.name }),
+        el("td", { className: "rcTap", text: (fmtVal("money", c.C.v) || "—") + (c.C.lock ? " 🔒" : " ✏️"), on: ["click", function () { pick("charge", c.row); }] })]));
+    });
+    out.push(el("div", { className: "rcCard" }, [el("h3", { text: "Charges" }), el("div", { style: "overflow-x:auto" }, [
+      el("table", {}, [el("thead", {}, [el("tr", {}, ["Category", "Charge", "Amount (Rs)"].map(function (h) { return el("th", { text: h }); }))]), cb])])]));
+    var lb = el("tbody");
+    (rates.log || []).slice(0, 15).forEach(function (l) {
+      lb.appendChild(el("tr", {}, [el("td", { text: String(l.when).slice(0, 16).replace("T", " ") }), el("td", { text: l.who }), el("td", { text: l.item, style: "white-space:normal" }),
+        el("td", { className: "o", text: l.from }), el("td", { className: "n", text: l.to, style: "white-space:normal" })]));
+    });
+    if (!(rates.log || []).length) lb.appendChild(el("tr", {}, [el("td", { colSpan: 5, text: "No changes yet.", style: "color:#778" })]));
+    out.push(el("div", { className: "rcCard rcLog" }, [el("h3", { text: "Change log (last 15)" }), el("div", { style: "overflow-x:auto" }, [
+      el("table", {}, [el("thead", {}, [el("tr", {}, ["When", "By", "Item", "Old", "New"].map(function (h) { return el("th", { text: h }); }))]), lb])])]));
+    return out;
+  }
   function renderRates() {
     if (view !== "rates") return;
     var keep = window.scrollY;
     while (panel.lastChild && panel.lastChild.className !== "adView") panel.removeChild(panel.lastChild);
     if (!rates) { panel.appendChild(el("div", { className: "adMsg", text: ratesMsg || "Loading rates…", style: "color:#556" })); return; }
-    var n = editCount();
-    if (n) panel.appendChild(el("div", { className: "rcBar" }, [el("span", { text: n + " change" + (n > 1 ? "s" : "") + " not saved yet" }),
-      el("button", { type: "button", className: "no", text: "Discard", on: ["click", function () { edits = {}; renderRates(); }] }),
-      el("button", { type: "button", className: "go", text: "Review & Save", disabled: saving, on: ["click", review] })]));
     if (ratesMsg) panel.appendChild(el("div", { className: "adMsg", text: ratesMsg, style: /✅/.test(ratesMsg) ? "color:#1c5e3a" : (/Saving/.test(ratesMsg) ? "color:#556" : "") }));
-
-    /* 1) product rates: pick a product, its MAXIMUM / CAPITALISED / CATEGORY values */
-    var names = rates.products.map(function (p) { return p.name; });
-    if (names.indexOf(product) < 0) product = names[0] || "";
-    var p = rates.products[names.indexOf(product)];
-    panel.appendChild(el("div", { className: "rcPick" }, [el("b", { text: "Product:" }),
-      el("select", { on: ["change", function () { product = this.value; renderRates(); }] }, rates.products.map(function (x) {
-        var c = Object.keys(edits).filter(function (k) { return rates.fields.some(function (f) { return k === TPL + "!" + f.col + x.row; }); }).length;
-        var o = el("option", { value: x.name, text: x.name + (c ? "  (" + c + " changed)" : "") }); if (x.name === product) o.selected = true; return o; }))]));
-    if (p) Object.keys(GROUPS).forEach(function (g) {
-      var fs = rates.fields.filter(function (f) { return f.group === g && p.cells[f.col]; });
-      if (!fs.length) return;
-      panel.appendChild(el("div", { className: "rcCard" }, [el("h3", { text: GROUPS[g] + " — " + p.name }),
-        el("div", { className: "rcGrid" }, fs.map(function (f) {
-          var cell = p.cells[f.col], b = box(TPL + "!" + f.col + p.row, f.t, cell, f.opts);
-          return el("div", { className: "rcF" + (b.changed ? " chg" : "") + (cell.lock ? " lock" : "") }, [el("label", { text: f.label }), b.node]);
-        }))]));
-    });
-
-    /* 2) minimum service charge slabs */
-    var sb = el("tbody"), last = "";
-    (rates.service || []).forEach(function (r) {
-      var b1 = box(TPL + "!AS" + r.row, "money", r.AS), b2 = box(TPL + "!AT" + r.row, "money", r.AT);
-      sb.appendChild(el("tr", { style: r.cat !== last ? "border-top:2px solid #d5dbe3" : "" }, [el("td", { text: r.cat !== last ? r.cat : "", style: "white-space:normal;min-width:180px;font-size:12px" }),
-        el("td", { className: b1.changed ? "chg" : "" }, [b1.node]), el("td", { className: b2.changed ? "chg" : "" }, [b2.node])]));
-      last = r.cat;
-    });
-    if (sb.childNodes.length) panel.appendChild(el("div", { className: "rcCard" }, [el("h3", { text: "Minimum service charge" }), el("div", { style: "overflow-x:auto" }, [
-      el("table", {}, [el("thead", {}, [el("tr", {}, ["Charges category", "Facility value from (Rs)", "Minimum service charge (Rs)"].map(function (h) { return el("th", { text: h }); }))]), sb])])]));
-
-    /* 3) Charges tab */
-    var cb = el("tbody");
-    (rates.charges || []).forEach(function (c) {
-      var b = box("Charges!C" + c.row, "money", c.C);
-      cb.appendChild(el("tr", {}, [el("td", { text: c.cat }), el("td", { text: c.name }), el("td", { className: b.changed ? "chg" : "" }, [b.node])]));
-    });
-    if (cb.childNodes.length) panel.appendChild(el("div", { className: "rcCard" }, [el("h3", { text: "Charges" }), el("div", { style: "overflow-x:auto" }, [
-      el("table", {}, [el("thead", {}, [el("tr", {}, ["Category", "Charge", "Amount (Rs)"].map(function (h) { return el("th", { text: h }); }))]), cb])])]));
-
-    /* 4) change log */
-    var lb = el("tbody");
-    (rates.log || []).slice(0, 15).forEach(function (l) {
-      lb.appendChild(el("tr", {}, [el("td", { text: String(l.when).slice(0, 16).replace("T", " ") }), el("td", { text: l.who }), el("td", { text: l.item, style: "white-space:normal" }),
-        el("td", { className: "o", text: l.from }), el("td", { className: "n", text: l.to })]));
-    });
-    if (!(rates.log || []).length) lb.appendChild(el("tr", {}, [el("td", { colSpan: 5, text: "No changes yet.", style: "color:#778" })]));
-    panel.appendChild(el("div", { className: "rcCard rcLog" }, [el("h3", { text: "Change log (last 15)" }), el("div", { style: "overflow-x:auto" }, [
-      el("table", {}, [el("thead", {}, [el("tr", {}, ["When", "By", "Item", "Old", "New"].map(function (h) { return el("th", { text: h }); }))]), lb])])]));
+    panel.appendChild(addForm());
+    panel.appendChild(pendCard());
+    viewCards().forEach(function (n) { panel.appendChild(n); });
     window.scrollTo(0, keep);
   }
-  function changeList() {
-    return Object.keys(edits).map(function (id) {
-      var m = meta[id] || { item: id, t: "money", v: "" };
-      return { id: id, item: m.item, from: fmtVal(m.t, m.v), to: fmtVal(m.t, edits[id]), value: edits[id], old: m.v };
-    });
-  }
   function review() {
-    var list = changeList(), m;
+    var list = pend.slice(), m;
     function close() { if (m) m.remove(); }
     m = el("div", { id: "rcModal" }, [el("div", { className: "box" }, [
       el("h3", { text: "Review changes" }),
-      el("p", { text: list.length + " value(s) will be written to the Google Sheet, then the app is updated for all staff with the new rates. The old values are kept in the change log." }),
+      el("p", { text: list.length + " change(s) will be written to the Google Sheet, then the app is updated for all staff with the new rates. The old values are kept in the change log." }),
       el("table", {}, [el("thead", {}, [el("tr", {}, ["Item", "Old", "New"].map(function (h) { return el("th", { text: h }); }))]),
-        el("tbody", {}, list.map(function (c) { return el("tr", {}, [el("td", { text: c.item }), el("td", { className: "o", text: c.from }), el("td", { className: "n", text: c.to })]); }))]),
+        el("tbody", {}, list.map(function (c) { return el("tr", {}, [el("td", { text: c.item }), el("td", { className: "o", text: c.from || "—" }), el("td", { className: "n", text: c.to })]); }))]),
       el("div", { className: "btns" }, [el("button", { type: "button", className: "no", text: "Back", on: ["click", close] }),
         el("button", { type: "button", className: "go", id: "rcGo", text: "Confirm & Save", on: ["click", function () { close(); save(list); }] })])])]);
     document.body.appendChild(m);
@@ -378,19 +508,24 @@
   function save(list) {
     if (saving) return;
     saving = true; ratesMsg = "Saving… then updating the app (about 20-40 seconds). Keep this tab open.";
-    renderRates();
+    renderRates(); window.scrollTo(0, 0);
     /* old = the value this screen showed: the server refuses a cell someone else changed meanwhile */
-    api("adminRatesSave", [list.map(function (c) { return { id: c.id, value: c.value, old: c.old }; })]).then(function (r) {
-      saving = false; edits = {};
-      if (r && r.rates) { rates = r.rates; buildMeta(); }
+    api("adminRatesSave", [list.map(function (c) {
+      if (c.kind === "set") return { kind: "set", id: c.id, value: c.value, old: c.old };
+      if (c.kind === "addProduct") return { kind: "addProduct", name: c.name, values: c.values };
+      if (c.kind === "addSlab") return { kind: "addSlab", cat: c.cat, from: c.from_, min: c.min };
+      return { kind: "addCharge", cat: c.cat, name: c.name, amount: c.amount };
+    })]).then(function (r) {
+      saving = false; pend = [];
+      if (r && r.rates) rates = r.rates;
       ratesMsg = "Saved ✅ " + list.length + " change(s). " + (r && r.published ? "App updated — staff get the new rates the next time they open it." :
         "The app was NOT updated yet" + (r && r.publishError ? " (" + r.publishError + ")" : "") + ": press 🔄 Update app to send the new rates to staff.");
-      renderRates();
-    }).catch(function (e) { saving = false; ratesMsg = "Save failed: " + (e.message || "unknown error") + " — nothing was changed."; renderRates(); });
+      renderRates(); window.scrollTo(0, 0);
+    }).catch(function (e) { saving = false; ratesMsg = "Save failed: " + (e.message || "unknown error") + " — nothing was changed. Your list is kept."; renderRates(); window.scrollTo(0, 0); });
   }
   function loadRates() {
     ratesMsg = "";
-    api("adminRates").then(function (r) { rates = r; buildMeta(); renderRates(); }).catch(function (e) { ratesMsg = e.message || "Could not load the rates."; renderRates(); });
+    api("adminRates").then(function (r) { rates = r; renderRates(); }).catch(function (e) { ratesMsg = e.message || "Could not load the rates."; renderRates(); });
   }
 
   function load() {
