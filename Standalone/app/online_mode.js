@@ -77,6 +77,10 @@
     "#adminPanel .rcPend td.o{color:#c62828}#adminPanel .rcPend td.n{color:#1c5e3a;font-weight:700}#adminPanel .rcPend button.ab{padding:4px 10px;margin:0}" +
     "#adminPanel .rcTap{cursor:pointer}#adminPanel .rcTap:hover{background:#f3f8f5}#adminPanel .rcV{font-weight:700;color:#1b1b1b;font-size:14px;white-space:nowrap}" +
     "#adminPanel .rcForm{border:2px solid #1c5e3a}" +
+    "#adminPanel .rcRow>label{flex:1 1 170px;min-width:0}#adminPanel .rcRow select,#adminPanel .rcRow input{width:100%;box-sizing:border-box}" +
+    "#adminPanel .rcVal{flex:1 1 140px;min-width:110px}#adminPanel .rcRow .rcNow{align-self:flex-end}" +
+    "#adminPanel .rcPendWrap{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}#adminPanel .rcPendTbl{flex:1 1 520px;min-width:0;overflow-x:auto}" +
+    "#adminPanel .rcPendWrap .rcBtns{margin:0 0 6px}" +
     "#adminPanel .rcLog td{font-size:12px}#adminPanel .rcLog td.o{color:#c62828}#adminPanel .rcLog td.n{color:#1c5e3a;font-weight:700}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
@@ -391,20 +395,24 @@
         row.push(lbl("Charge", sel(rates.charges.map(function (c) { return c.row; }), form.charge, function (v) { form.charge = v; renderRates(); },
           rates.charges.map(function (c) { return c.cat + " · " + c.name; }))));
       }
+      /* one line: What to add · Area · item · Now · new value · ADD (owner's layout) */
       kids.push(el("div", { className: "rcRow" }, row));
       var tg = target();
       if (tg) {
         var now = el("div", { className: "rcNow", text: "Now: " + (fmtVal(tg.t, tg.cell.v) || "(empty)") });
-        if (tg.cell.lock) { kids.push(el("div", { className: "rcRow" }, [now, el("span", { className: "rcLock", text: "🔒 This value is a formula: it cannot be changed here." })])); }
+        if (tg.cell.lock) { row.push(now); row.push(el("span", { className: "rcLock", text: "🔒 This value is a formula: it cannot be changed here." })); kids[kids.length - 1] = el("div", { className: "rcRow" }, row); }
         else {
           var inp = valueInput(tg.t, tg.cell.v, tg.opts, "rcNew");
-          kids.push(el("div", { className: "rcRow" }, [now, lbl("New value" + (tg.t === "pct" ? " (%)" : ""), inp),
-            el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
+          if (inp.tagName === "INPUT") inp.placeholder = "New value" + (tg.t === "pct" ? " (%)" : "");
+          inp.title = "New value" + (tg.t === "pct" ? " (%)" : "");
+          row.push(now); row.push(el("div", { className: "rcVal" }, [inp]));
+          row.push(el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
               var v = fromBox(tg.t, inp.value);
               if (v === null) { alert(badMsg(tg.t)); return; }
               if (same(tg.cell.v, v)) { alert("This is the same as the current value."); return; }
               addPend({ kind: "set", id: tg.id, item: tg.item, from: fmtVal(tg.t, tg.cell.v), to: fmtVal(tg.t, v), value: v, old: tg.cell.v });
-            }] })]));
+            }] }));
+          kids[kids.length - 1] = el("div", { className: "rcRow" }, row);
         }
       }
     } else if (form.mode === "addProduct") {
@@ -469,6 +477,8 @@
           addPend({ kind: "addCharge", item: "New charge · " + cSel.value + " · " + nm, from: "", to: fmtVal("money", am), cat: cSel.value, name: nm, amount: am });
         }] })]));
     }
+    /* "What to add" goes on the same line as the first fields */
+    if (kids[1] && kids[1].className === "rcRow") { kids[1].insertBefore(kids[0].firstChild, kids[1].firstChild); kids.shift(); }
     return el("div", { className: "rcCard rcForm" }, [el("h3", { text: "Add a change" })].concat(kids));
   }
   /* the list of ADDed changes (like the Bullet Payment Schedule) */
@@ -480,11 +490,13 @@
         el("td", {}, [el("button", { type: "button", className: "ab no", text: "✕", title: "Remove", on: ["click", function () { pend.splice(i, 1); renderRates(); }] })])]));
     });
     if (!pend.length) body.appendChild(el("tr", {}, [el("td", { colSpan: 5, text: "Nothing added yet. Use ADD above, one change at a time.", style: "color:#778;white-space:normal" })]));
-    var kids = [el("h3", { text: "Changes to save (" + pend.length + ")" }), el("div", { style: "overflow-x:auto" }, [el("table", { className: "rcPend" }, [
+    var wrap = [el("div", { className: "rcPendTbl" }, [el("table", { className: "rcPend" }, [
       el("thead", {}, [el("tr", {}, ["#", "What", "Old", "New", ""].map(function (h) { return el("th", { text: h }); }))]), body])])];
-    if (pend.length) kids.push(el("div", { className: "rcBtns" }, [
+    var kids = [el("h3", { text: "Changes to save (" + pend.length + ")" }), el("div", { className: "rcPendWrap" }, wrap)];
+    if (pend.length) wrap.push(el("div", { className: "rcBtns" }, [
       el("button", { type: "button", className: "ref", text: "Clear all", on: ["click", function () { if (window.confirm("Remove all " + pend.length + " changes from the list?")) { pend = []; renderRates(); } }] }),
       el("button", { type: "button", className: "ab ok", text: "Review & Save", disabled: saving, on: ["click", review] })]));
+    kids[1] = el("div", { className: "rcPendWrap" }, wrap);
     return el("div", { className: "rcCard" }, kids);
   }
   /* "Current rates" tables were removed (owner: the Google Sheet already shows them); only the change log stays */
