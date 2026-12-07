@@ -257,7 +257,7 @@
   /* ---------------- the tab ---------------- */
   var panel = document.getElementById("bankPanel");
   if (!panel) return;
-  var state = { busy: false, msg: "", files: [], res: null, show: false };
+  var state = { busy: false, msg: "", files: [], res: null, info: {}, last: "" };
   var css = document.createElement("style");
   css.textContent =
     "#bankPanel .bkCard{background:#fff;border:1px solid #d5dbe3;border-radius:10px;padding:14px;margin-bottom:12px}" +
@@ -269,7 +269,11 @@
     "#bankPanel table{width:100%;border-collapse:collapse;font-size:14px}#bankPanel th{background:#1c5e3a;color:#fff;text-align:left;padding:9px 10px;font-size:12px;text-transform:uppercase}" +
     "#bankPanel td{padding:8px 10px;border-bottom:1px solid #eef1f5}#bankPanel td.n,#bankPanel th.n{text-align:right}" +
     "#bankPanel tfoot td{font-weight:800;background:#f3f8f5;color:#1c5e3a}#bankPanel .bkTx td{font-size:12px}#bankPanel .bkTx .cr{color:#1c5e3a;font-weight:700}#bankPanel .bkTx .dr{color:#c62828}" +
-    "#bankPanel .bkFiles{font-size:13px;color:#445;margin-top:6px}#bankPanel .bkWarn{font-size:12px;color:#8a5a00;background:#fff8e6;border:1px solid #f1dca6;border-radius:8px;padding:8px 10px;margin-top:10px}";
+    "#bankPanel .bkFiles{font-size:13px;color:#445;margin-top:6px}#bankPanel .bkWarn{font-size:12px;color:#8a5a00;background:#fff8e6;border:1px solid #f1dca6;border-radius:8px;padding:8px 10px;margin-top:10px}" +
+    "#bankPanel .bkForm{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px;margin-bottom:12px}" +
+    "#bankPanel .bkF{display:flex;flex-direction:column;font-size:12px;color:#445;font-weight:700}" +
+    "#bankPanel .bkF input,#bankPanel .bkF select{margin-top:3px;padding:8px;border:1px solid #c9d1db;border-radius:6px;font-size:14px;min-width:0}#bankPanel .bkF input{text-transform:uppercase}" +
+    "#bankPanel .bkPrev img{width:100%;max-width:760px;display:block;border:1px solid #e3e7ec;border-radius:6px}";
   document.head.appendChild(css);
 
   function el(tag, props, kids) {
@@ -295,6 +299,7 @@
       var seen = {};
       tx = tx.filter(function (t) { var k = t.bal != null ? [t.y, t.m, t.d, t.amt, t.bal].join("|") : [t.y, t.m, t.d, t.amt, t.text].join("|"); if (seen[k]) return false; seen[k] = 1; return true; });
       tx.sort(function (a, b) { return (a.y - b.y) || (a.m - b.m) || (a.d - b.d); });
+      state.info = guessInfo(all.map(function (lines) { return lines.map(function (l) { return l.map(function (t) { return t.s; }).join(" "); }).join("\n"); }).join("\n"));
       state.res = { tx: tx, sum: summary(tx), how: Object.keys(how), unknown: tx.filter(function (t) { return !t.kind; }).length };
       state.busy = false;
       state.msg = tx.length ? "" : "No transactions were found. Is this a bank statement? A clearer scan or the PDF from online banking works best.";
@@ -315,7 +320,7 @@
         "🔒 The statement is read on this device only — it is not uploaded or saved." }),
       el("div", { className: "bkPick" }, [inp,
         el("button", { type: "button", className: "bkBtn", disabled: state.busy, text: state.busy ? "Reading…" : "📄 Choose statement", on: ["click", function () { inp.click(); }] }),
-        state.res ? el("button", { type: "button", className: "bkBtn sec", text: "Clear", on: ["click", function () { state = { busy: false, msg: "", files: [], res: null, show: false }; render(); }] }) : null]),
+        state.res ? el("button", { type: "button", className: "bkBtn sec", text: "Clear", on: ["click", function () { state = { busy: false, msg: "", files: [], res: null, info: {}, last: "" }; render(); }] }) : null]),
       state.files.length ? el("div", { className: "bkFiles", text: "📎 " + state.files.join(", ") }) : null,
       el("div", { className: "bkMsg", id: "bkMsg", text: state.msg })]));
     var r = state.res; if (!r || !r.tx.length) return;
@@ -335,18 +340,163 @@
         el("tfoot", {}, [
           el("tr", {}, [el("td", { text: "Total (" + months + " month" + (months === 1 ? "" : "s") + ")" }), el("td", { className: "n", text: String(count) }), el("td", { className: "n", text: money(total) })]),
           el("tr", {}, [el("td", { text: "Monthly average" }), el("td"), el("td", { className: "n", text: money(avg) })])])])]),
-      r.unknown ? el("div", { className: "bkWarn", text: "⚠️ " + r.unknown + " line(s) could not be marked as credit or debit and are not counted. Check them below." }) : null]));
+      r.unknown ? el("div", { className: "bkWarn", text: "⚠️ " + r.unknown + " line(s) could not be marked as credit or debit and are not counted." }) : null]));
 
-    var tb = el("tbody", {}, r.tx.map(function (t) {
-      return el("tr", {}, [el("td", { text: (t.d < 10 ? "0" : "") + t.d + " " + MNAME[t.m] + " " + t.y }), el("td", { text: t.text }),
-        el("td", { className: "n cr", text: t.kind === "CR" ? money(t.amt) : "" }), el("td", { className: "n dr", text: t.kind === "DR" ? money(t.amt) : (t.kind ? "" : "? " + t.cands.map(function (c) { return money(c.v); }).join(" ")) }),
-        el("td", { className: "n", text: t.bal != null ? money(t.bal) : "" })]);
-    }));
-    panel.appendChild(el("div", { className: "bkCard bkTx" }, [
-      el("button", { type: "button", className: "bkBtn sec", text: (state.show ? "▾ Hide" : "▸ Show") + " the " + r.tx.length + " lines read from the statement",
-                     on: ["click", function () { state.show = !state.show; render(); }] }),
-      state.show ? el("div", { style: "overflow-x:auto;margin-top:10px" }, [el("table", {}, [
-        el("thead", {}, [el("tr", {}, [el("th", { text: "Date" }), el("th", { text: "Description" }), el("th", { className: "n", text: "Credit" }), el("th", { className: "n", text: "Debit" }), el("th", { className: "n", text: "Balance" })])]), tb])]) : null]));
+    panel.appendChild(reportCard(r));
+  }
+
+  /* ---------------- report (JPEG / PDF / email) ---------------- */
+  var BANKS = [[/sampath/i, "SAMPATH BANK PLC"], [/commercial bank/i, "COMMERCIAL BANK OF CEYLON PLC"], [/bank of ceylon|\bboc\b/i, "BANK OF CEYLON"],
+    [/people'?s bank/i, "PEOPLE'S BANK"], [/hatton national|\bhnb\b/i, "HATTON NATIONAL BANK PLC"], [/national savings|\bnsb\b/i, "NATIONAL SAVINGS BANK"],
+    [/seylan/i, "SEYLAN BANK PLC"], [/national development|\bndb\b/i, "NATIONAL DEVELOPMENT BANK PLC"], [/dfcc/i, "DFCC BANK PLC"],
+    [/nations trust/i, "NATIONS TRUST BANK PLC"], [/pan asia/i, "PAN ASIA BANK PLC"], [/union bank/i, "UNION BANK OF COLOMBO PLC"],
+    [/amana/i, "AMANA BANK PLC"], [/cargills bank/i, "CARGILLS BANK PLC"], [/sanasa|\bsdb\b/i, "SANASA DEVELOPMENT BANK PLC"],
+    [/regional development|\brdb\b|pradeshiya/i, "REGIONAL DEVELOPMENT BANK"], [/hdfc/i, "HDFC BANK"]];
+  function guessInfo(text) {
+    var info = { name: "", bank: "", branch: "", type: "", acc: "" }, m;
+    for (var i = 0; i < BANKS.length; i++) if (BANKS[i][0].test(text)) { info.bank = BANKS[i][1]; break; }
+    if (/savings?/i.test(text)) info.type = "SAVINGS ACC"; else if (/current\s+(account|a\/c|acc)/i.test(text)) info.type = "CURRENT ACC";
+    if ((m = /(?:account|a\/c|acc)\.?\s*(?:no|number|#)\.?\s*[:\-]?\s*([0-9][0-9\- ]{5,22}[0-9])/i.exec(text))) info.acc = m[1].replace(/[\s\-]/g, "");
+    if ((m = /branch(?:\s*name)?\s*[:\-]\s*([A-Za-z][A-Za-z .]{1,30})/i.exec(text))) info.branch = m[1].trim().split(/\s{2,}| (?=[A-Z][a-z]+\s*:)/)[0].toUpperCase();
+    if ((m = /(?:account|customer)\s*name\s*[:\-]\s*([A-Za-z][A-Za-z .]{2,40})/i.exec(text))) info.name = m[1].trim().split(/\s{2,}/)[0].toUpperCase();
+    return info;
+  }
+  function mlabel(y, m) { return MNAME[m] + "-" + y; }
+  /* every month the statement covers (newest first), 0 where there was no credit */
+  function monthRows(r, last) {
+    if (!r.tx.length) return [];
+    var by = {}; r.sum.forEach(function (s) { by[s.y * 12 + s.m] = s.total; });
+    var lo = 1e9, hi = 0;
+    r.tx.forEach(function (t) { var k = t.y * 12 + t.m; if (k < lo) lo = k; if (k > hi) hi = k; });
+    var out = [];
+    for (var k = hi; k >= lo; k--) { var y = Math.floor((k - 1) / 12), m = k - y * 12; out.push({ y: y, m: m, total: by[k] || 0 }); }
+    return last ? out.slice(0, last) : out;
+  }
+  function drawReport(info, rows) {
+    var W = 760, P = 20, RH = 34, TH = 30, TR = 28, S = 2;
+    var H = P + RH * 5 + 14 + RH + 10 + RH + 14 + TH + TR * Math.max(rows.length, 1) + P;
+    var c = document.createElement("canvas"); c.width = W * S; c.height = H * S;
+    var g = c.getContext("2d"); g.scale(S, S);
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    var x = P, w = W - 2 * P, split = x + Math.round(w * 0.45), y = P;
+    function txt(t, tx, ty, align, color, font) { g.font = font || "bold 16px Arial, sans-serif"; g.fillStyle = color || "#111"; g.textAlign = align; g.textBaseline = "middle"; g.fillText(t, tx, ty); }
+    function line(x1, y1, x2, y2, dash) { g.beginPath(); g.setLineDash(dash ? [3, 3] : []); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.setLineDash([]); }
+    g.lineWidth = 1; g.strokeStyle = "#222";
+    /* account details */
+    [["NAME", info.name], ["BANK", info.bank], ["BRANCH", info.branch], ["ACC TYPE", info.type], ["ACC NO", info.acc]].forEach(function (f, i) {
+      var cy = y + RH * i + RH / 2;
+      txt(f[0], split - 30, cy, "right"); txt("-", split - 16, cy, "center"); txt(String(f[1] || "").toUpperCase(), split, cy, "left");
+      if (i) { g.strokeStyle = "#999"; line(x, y + RH * i, x + w, y + RH * i, true); g.strokeStyle = "#222"; }
+    });
+    g.strokeRect(x + .5, y + .5, w, RH * 5); y += RH * 5 + 14;
+    var total = 0; rows.forEach(function (r) { total += r.total; });
+    var n = rows.length, avg = n ? total / n : 0;
+    [["LAST " + n + " MONTHS TOTAL -", total], ["LAST " + n + " MONTHS AVERAGE -", avg]].forEach(function (b, i) {
+      g.fillStyle = "#d9d9d9"; g.fillRect(x, y, w, RH); g.strokeRect(x + .5, y + .5, w, RH);
+      txt(b[0], split - 8, y + RH / 2, "right", "#e00000"); txt(money(b[1]), split + (x + w - split) / 2, y + RH / 2, "center", "#e00000");
+      y += RH + (i ? 14 : 10);
+    });
+    /* months table */
+    g.fillStyle = "#1f4e8c"; g.fillRect(x, y, w, TH);
+    txt("MONTHS", (x + split) / 2, y + TH / 2, "center", "#fff"); txt("RECEIPTS", split + (x + w - split) / 2, y + TH / 2, "center", "#fff");
+    g.strokeRect(x + .5, y + .5, w, TH); line(split + .5, y, split + .5, y + TH);
+    y += TH;
+    rows.forEach(function (r) {
+      txt(mlabel(r.y, r.m), (x + split) / 2, y + TR / 2, "center");
+      txt(money(r.total), split + (x + w - split) / 2, y + TR / 2, "center", "#111", "16px Arial, sans-serif");
+      g.strokeRect(x + .5, y + .5, w, TR); line(split + .5, y, split + .5, y + TR); y += TR;
+    });
+    return c;
+  }
+  function b64bytes(d) { var s = atob(d.split(",")[1]), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+  /* a one-page A4 PDF holding the JPEG */
+  function pdfFrom(canvas) {
+    var jpg = b64bytes(canvas.toDataURL("image/jpeg", 0.92));
+    var pw = 595.28, ph = 841.89, m = 36, iw = pw - 2 * m, ih = iw * canvas.height / canvas.width;
+    if (ih > ph - 2 * m) { ih = ph - 2 * m; iw = ih * canvas.width / canvas.height; }
+    var draw = "q " + iw.toFixed(2) + " 0 0 " + ih.toFixed(2) + " " + m + " " + (ph - m - ih).toFixed(2) + " cm /Im0 Do Q";
+    var parts = [], len = 0, offs = [];
+    function add(x) { if (typeof x === "string") { var a = new Uint8Array(x.length); for (var i = 0; i < x.length; i++) a[i] = x.charCodeAt(i); x = a; } parts.push(x); len += x.length; }
+    add("%PDF-1.4\n");
+    var objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pw + " " + ph + "] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
+      "<< /Length " + draw.length + " >>\nstream\n" + draw + "\nendstream"];
+    objs.forEach(function (o, i) { offs.push(len); add((i + 1) + " 0 obj\n" + o + "\nendobj\n"); });
+    offs.push(len);
+    add("5 0 obj\n<< /Type /XObject /Subtype /Image /Width " + canvas.width + " /Height " + canvas.height +
+        " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n");
+    add(jpg); add("\nendstream\nendobj\n");
+    var xref = len, x = "xref\n0 6\n0000000000 65535 f \n";
+    offs.forEach(function (o) { x += ("000000000" + o).slice(-10) + " 00000 n \n"; });
+    add(x + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
+    return new Blob(parts, { type: "application/pdf" });
+  }
+  function fname(info, ext) {
+    var who = (info.acc || info.name || "statement").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    var d = new Date(); return "Receipts_" + who + "_" + d.getFullYear() + ("0" + (d.getMonth() + 1)).slice(-2) + ("0" + d.getDate()).slice(-2) + "." + ext;
+  }
+  function save(blob, name) {
+    var a = document.createElement("a"), u = URL.createObjectURL(blob);
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+  }
+  function jpegBlob(c) { return new Promise(function (ok) { c.toBlob(ok, "image/jpeg", 0.92); }); }
+  function mailText(info, rows) {
+    var total = 0; rows.forEach(function (r) { total += r.total; });
+    var n = rows.length, t = [];
+    [["Name", info.name], ["Bank", info.bank], ["Branch", info.branch], ["Acc type", info.type], ["Acc no", info.acc]].forEach(function (f) { if (f[1]) t.push(f[0] + ": " + String(f[1]).toUpperCase()); });
+    t.push("", "Last " + n + " months total: Rs " + money(total), "Last " + n + " months average: Rs " + money(n ? total / n : 0), "");
+    rows.forEach(function (r) { t.push(mlabel(r.y, r.m) + "  -  Rs " + money(r.total)); });
+    return t.join("\n");
+  }
+  function email(info, rows, c, note) {
+    var subj = "Bank statement receipts" + (info.name ? " - " + String(info.name).toUpperCase() : "");
+    var body = mailText(info, rows);
+    var file = new File([pdfFrom(c)], fname(info, "pdf"), { type: "application/pdf" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: subj, text: body }).catch(function () {});
+      return;
+    }
+    save(file, file.name);
+    note("PDF saved (" + file.name + "). Your email app is opening — attach the saved PDF there.");
+    window.location.href = "mailto:?subject=" + encodeURIComponent(subj) + "&body=" + encodeURIComponent(body + "\n\n(Report PDF attached)");
+  }
+
+  function reportCard(r) {
+    var info = state.info, inputs = {};
+    function field(key, label, kind) {
+      var e;
+      if (kind === "type") {
+        e = el("select", {}, ["", "SAVINGS ACC", "CURRENT ACC"].map(function (v) { return el("option", { value: v, text: v || "—" }); }));
+      } else e = el("input", { type: "text", autocomplete: "off" });
+      if (kind === "bank") { e.setAttribute("list", "bkBanks"); }
+      e.value = info[key] || "";
+      e.addEventListener(kind === "type" ? "change" : "input", function () { info[key] = e.value; paint(); });
+      inputs[key] = e;
+      return el("label", { className: "bkF" }, [el("span", { text: label }), e]);
+    }
+    var lastSel = el("select", {}, [["", "All months"], ["3", "Last 3"], ["6", "Last 6"], ["12", "Last 12"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
+    lastSel.value = state.last || "";
+    lastSel.addEventListener("change", function () { state.last = lastSel.value; paint(); });
+    var prev = el("div", { className: "bkPrev" }), msg = el("div", { className: "bkMsg" });
+    function rows() { return monthRows(r, +state.last || 0); }
+    var cv = null;
+    function paint() { cv = drawReport(info, rows()); prev.textContent = ""; var im = new Image(); im.src = cv.toDataURL("image/png"); im.alt = "Report preview"; prev.appendChild(im); }
+    function note(t) { msg.textContent = t; }
+    var card = el("div", { className: "bkCard" }, [
+      el("h2", { text: "📑 Report (JPEG / PDF / Email)" }),
+      el("p", { className: "bkNote", text: "Check the details (filled from the statement where found) and correct them if needed." }),
+      el("datalist", { id: "bkBanks" }, BANKS.map(function (b) { return el("option", { value: b[1] }); })),
+      el("div", { className: "bkForm" }, [field("name", "Name"), field("bank", "Bank", "bank"), field("branch", "Branch"), field("type", "Acc type", "type"), field("acc", "Acc no"),
+        el("label", { className: "bkF" }, [el("span", { text: "Months" }), lastSel])]),
+      prev,
+      el("div", { className: "bkPick", style: "margin-top:10px" }, [
+        el("button", { type: "button", className: "bkBtn", text: "🖼️ Save JPEG", on: ["click", function () { jpegBlob(cv).then(function (b) { save(b, fname(info, "jpg")); note("JPEG saved."); }); }] }),
+        el("button", { type: "button", className: "bkBtn", text: "📄 Save PDF", on: ["click", function () { save(pdfFrom(cv), fname(info, "pdf")); note("PDF saved."); }] }),
+        el("button", { type: "button", className: "bkBtn sec", text: "📧 Send by email", on: ["click", function () { email(info, rows(), cv, note); }] })]),
+      msg]);
+    paint();
+    return card;
   }
   render();
 })();
