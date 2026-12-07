@@ -278,7 +278,7 @@
     "#bankPanel .bkChk li.bad{color:#b3261e}#bankPanel .bkChk li.na{color:#667}#bankPanel .bkChk li.fn{font-weight:700;color:#334;border:0;padding-top:10px}" +
     "#bankPanel .bkVerdict{font-weight:800;padding:9px 12px;border-radius:8px;font-size:15px}#bankPanel .bkVerdict.ok{background:#e7f5ec;color:#1c5e3a}" +
     "#bankPanel .bkVerdict.bad{background:#fdecea;color:#b3261e}#bankPanel .bkVerdict.na{background:#f1f3f6;color:#556}" +
-    ".bkOv{position:fixed;inset:0;z-index:99999;background:rgba(10,20,15,.92);display:flex;flex-direction:column;gap:10px;padding:12px;overflow:auto}" +
+    ".bkOv{position:fixed;inset:0;z-index:99999;background:#0f1a14;display:flex;flex-direction:column;gap:10px;padding:12px;overflow:auto}" +
     ".bkOv img{width:100%;max-width:900px;margin:0 auto;background:#fff;border-radius:6px;-webkit-touch-callout:default}" +
     ".bkOvBar{display:flex;gap:10px;align-items:center;justify-content:space-between;color:#fff;font-size:14px;font-weight:700;max-width:900px;width:100%;margin:0 auto}" +
     ".bkOv .bkBtn{display:inline-block;background:#1c5e3a;color:#fff;border:0;border-radius:8px;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer}" +
