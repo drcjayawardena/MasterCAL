@@ -33,6 +33,9 @@
     "#adminPanel .adPubTxt b{display:block;font-size:14px;color:#1c5e3a;margin-bottom:2px}#adminPanel .adPub button.ab{padding:9px 16px;margin:0}" +
     "#adminPanel .adPubMsg{flex-basis:100%;font-size:13px;color:#c62828}#adminPanel .adPubMsg:empty{display:none}" +
     "#adminPanel .adPubMsg.ok{color:#1c5e3a}#adminPanel .adPubMsg button,#adminPanel .adPubMsg a{margin:6px 10px 0 0;font-size:13px}" +
+    "#adminPanel .adNotify{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;padding:12px;background:#e8f5ec;border:2px solid #1c5e3a;border-radius:10px}" +
+    "#adminPanel .adNotify span{flex:1 1 240px;font-weight:700;color:#1c5e3a}#adminPanel .adNotify a.ab{display:inline-flex;align-items:center;height:38px;padding:0 16px;margin:0;text-decoration:none;background:#25d366;color:#fff;font-weight:700}" +
+    "#adminPanel a.ab.wa{display:inline-block;text-decoration:none;background:#25d366;color:#fff}" +
     "#adminPanel .adQuick button.ab{padding:8px 14px;margin:0}#adminPanel button.ab:disabled{opacity:.6;cursor:default}" +
     /* Users | Rates & Charges switch */
     "#adminPanel .adView{display:flex;gap:8px;margin-bottom:12px}#adminPanel .adView button{flex:1 1 0;height:42px;border:1px solid #1c5e3a;border-radius:8px;background:#fff;color:#1c5e3a;font-weight:700;font-size:14px;cursor:pointer}" +
@@ -66,6 +69,24 @@
 
   var tab = document.querySelector('.tab[data-tab=admin]'), panel = document.getElementById("adminPanel");
   var users = [], filter = "WAITING", q = "", pub = { busy: false, ok: false, text: "" }, sheetUrl = "";
+  /* the user just approved: a "Send on WhatsApp" box tells them (WhatsApp opens with the message ready; the admin taps Send) */
+  var notifyUser = null, APP_LINK = "https://drcjayawardena.github.io/MasterCAL/standalone/";
+  function waNotifyUrl(u) {
+    var d = String(u.key || "").replace(/^wa:/i, "").replace(/\D/g, "");
+    var txt = "Hello" + (u.name ? " " + u.name : "") + ", your MasterCAL account has been approved ✅\n\n" +
+      "Open the app: " + APP_LINK + "\n" +
+      "Log in with your WhatsApp number and the password you registered with.\n" +
+      "Tip: tap 📲 Install to add MasterCAL to your phone.";
+    return "https://wa.me/" + d + "?text=" + encodeURIComponent(txt);
+  }
+  function notifyBox() {
+    var u = notifyUser;
+    return el("div", { className: "adNotify" }, [
+      el("span", { text: "✅ " + (u.name || u.phone) + " (" + u.phone + ") is approved. Let them know:" }),
+      el("a", { className: "ab ok", href: waNotifyUrl(u), target: "_blank", rel: "noopener", text: "📩 Send on WhatsApp",
+                on: ["click", function () { setTimeout(function () { notifyUser = null; render(); }, 400); }] }),
+      el("button", { type: "button", className: "ref", text: "Not now", on: ["click", function () { notifyUser = null; render(); }] })]);
+  }
   /* Rates & Charges: rates = data from the server (adminRates), edits = { id: new value } not saved yet */
   var view = "users", rates = null, ratesMsg = "", product = "", edits = {}, saving = false;
 
@@ -121,6 +142,7 @@
     var go = el("button", { className: "ab ok", type: "button", text: "Approve", on: ["click", function () { quickApprove(this); }] });
     panel.appendChild(el("div", { className: "adQuick" }, [el("b", { text: "Approve by number:" }), num, go]));
     panel.appendChild(el("div", { className: "adMsg", id: "adMsg", text: msg || "" }));
+    if (notifyUser) panel.appendChild(notifyBox());
     panel.appendChild(el("div", { className: "adHead" }, [
       el("h2", { text: "Users" + (pending ? " · " + pending + " waiting" : "") + (resets ? " · " + resets + " password reset" + (resets > 1 ? "s" : "") : "") }), sel, search,
       el("button", { className: "ref", text: "Refresh", on: ["click", load] })]));
@@ -142,6 +164,7 @@
         acts.appendChild(el("button", { className: "ab ok", text: "Approve reset", on: ["click", function () { decideReset(u, true, this); }] }));
         acts.appendChild(el("button", { className: "ab no", text: "Reject reset", on: ["click", function () { decideReset(u, false, this); }] }));
       }
+      if (u.status === "APPROVED") acts.appendChild(el("a", { className: "ab wa", href: waNotifyUrl(u), target: "_blank", rel: "noopener", title: "Send the 'approved' message on WhatsApp", text: "📩 Notify" }));
       if (u.status === "APPROVED") acts.appendChild(el("button", { className: "ab role", text: u.admin ? "Remove admin" : "Make admin", on: ["click", function () { setRole(u, !u.admin, this); }] }));
       var stCell = el("td", {}, [el("span", { className: "st " + u.status, text: u.status })]);
       if (u.resetAt) stCell.appendChild(el("span", { className: "st RESET", text: " · 🔑 reset " + fmt(u.resetAt) }));
@@ -152,7 +175,7 @@
   }
   function setStatus(u, status, btn) {
     btn.disabled = true;
-    api("adminSetStatus", [u.key, status]).then(function () { u.status = status; render(u.name + " → " + status); })
+    api("adminSetStatus", [u.key, status]).then(function () { u.status = status; notifyUser = status === "APPROVED" ? u : null; render(u.name + " → " + status); })
       .catch(function (e) { btn.disabled = false; var m = document.getElementById("adMsg"); if (m) m.textContent = e.message || "Failed."; });
   }
   function say(t) { var m = document.getElementById("adMsg"); if (m) m.textContent = t; }
