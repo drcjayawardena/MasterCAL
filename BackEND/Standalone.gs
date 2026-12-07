@@ -236,13 +236,20 @@ function standaloneSetStatus_(adminKey, key, status) {
   key = normEmail_(key); status = String(status || "").toUpperCase();
   if (["APPROVED", "BLOCKED", "PENDING"].indexOf(status) < 0) throw new Error("Bad status.");
   if (key === normEmail_(adminKey) && status !== "APPROVED") throw new Error("You cannot block your own account.");
-  var s = getUsersSheet_(), n = Math.max(s.getLastRow(), 1), d = s.getRange(1, 1, n, 1).getValues();
+  var s = getUsersSheet_(), n = Math.max(s.getLastRow(), 1), d = s.getRange(1, 1, n, 3).getValues();
   for (var i = 1; i < n; i++) {
     if (normEmail_(d[i][0]) === key) {
+      var was = String(d[i][2] || "").trim().toUpperCase();
       s.getRange(i + 1, 3).setValue(status);
       if (status === "APPROVED") s.getRange(i + 1, 5).setValue(new Date());
       accessCacheClear_(key);
-      return { key: key, status: status };
+      var out = { key: key, status: status };
+      /* newly approved: tell the user on WhatsApp automatically (WhatsApp.gs); a failure never blocks the approval */
+      if (status === "APPROVED" && was !== "APPROVED") {
+        var w = waNotifyApproved_(key, d[i][1]);
+        out.notified = !!w.notified; if (w.why) out.notifyWhy = w.why;
+      }
+      return out;
     }
   }
   throw new Error("User not found.");

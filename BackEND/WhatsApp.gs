@@ -106,3 +106,103 @@ function sendQuote_(userKey, args) {
   waQuoteCount_(userKey, 1);
   return { sent: true };
 }
+
+/*====================================================
+  "Account approved" message — sent automatically when an admin approves a user (Standalone Admin tab).
+
+  Template mastercal_account_approved (category Utility, language en, 1 body variable = the user's name).
+  The Admin tab button "Create template" sends it to Meta for approval (action adminWaTemplate), using the
+  same WA_TOKEN. It needs the WhatsApp Business Account ID: Script property WA_WABA_ID, or it is found
+  from the token itself (debug_token). Until Meta approves the template, approving a user still works and
+  the Admin tab shows the "📩 Send on WhatsApp" button instead.
+====================================================*/
+
+const WA_APPROVED_TEMPLATE = "mastercal_account_approved";
+const WA_APPROVED_BODY =
+  "Hello {{1}}, your MasterCAL account has been approved ✅\n\n" +
+  "Open the app: https://drcjayawardena.github.io/MasterCAL/standalone/\n" +
+  "Log in with your WhatsApp number and the password you registered with.\n\n" +
+  "Tip: tap 📲 Install in the app to add MasterCAL to your phone.";
+
+function waGraph_(method, path, payload) {
+  const token = waProp_("WA_TOKEN", "");
+  if (!token) throw new Error("WhatsApp is not set up yet (Script property WA_TOKEN is missing).");
+  const opt = { method: method, headers: { Authorization: "Bearer " + token }, muteHttpExceptions: true };
+  if (payload) { opt.contentType = "application/json"; opt.payload = JSON.stringify(payload); }
+  const res = UrlFetchApp.fetch("https://graph.facebook.com/v21.0/" + path, opt);
+  let data = {};
+  try { data = JSON.parse(res.getContentText()); } catch (e) {}
+  return { code: res.getResponseCode(), data: data, error: (data.error && (data.error.error_user_msg || data.error.message)) || "" };
+}
+
+/* WhatsApp Business Account ID: Script property, else the WABA the token was given access to */
+function waWabaId_() {
+  const id = waProp_("WA_WABA_ID", "");
+  if (id) return id;
+  const token = waProp_("WA_TOKEN", "");
+  const r = waGraph_("get", "debug_token?input_token=" + encodeURIComponent(token));
+  const scopes = (r.data && r.data.data && r.data.data.granular_scopes) || [];
+  for (let i = 0; i < scopes.length; i++) {
+    if (scopes[i].scope === "whatsapp_business_management" && scopes[i].target_ids && scopes[i].target_ids.length) {
+      PropertiesService.getScriptProperties().setProperty("WA_WABA_ID", String(scopes[i].target_ids[0]));
+      return String(scopes[i].target_ids[0]);
+    }
+  }
+  throw new Error("Could not find the WhatsApp Business Account ID. Add Script property WA_WABA_ID " +
+                  "(Meta Business Suite → WhatsApp Manager → Account tools → the 'WhatsApp Business Account ID').");
+}
+
+/* {name, status: NONE | PENDING | APPROVED | REJECTED | ..., reason} */
+function waApprovedTemplateStatus_() {
+  const r = waGraph_("get", waWabaId_() + "/message_templates?name=" + WA_APPROVED_TEMPLATE + "&fields=name,status,rejected_reason,language");
+  if (r.code < 200 || r.code >= 300) throw new Error("WhatsApp: " + (r.error || "error " + r.code));
+  const t = (r.data.data || []).filter(function (x) { return x.name === WA_APPROVED_TEMPLATE; })[0];
+  const st = t ? String(t.status || "").toUpperCase() : "NONE";
+  PropertiesService.getScriptProperties().setProperty("WA_APPROVED_TPL_STATUS", st);
+  return { name: WA_APPROVED_TEMPLATE, status: st, reason: t && t.rejected_reason && t.rejected_reason !== "NONE" ? t.rejected_reason : "" };
+}
+
+function waApprovedTemplateCreate_() {
+  const cur = waApprovedTemplateStatus_();
+  if (cur.status !== "NONE") return cur;                /* already sent to Meta: just report its status */
+  const r = waGraph_("post", waWabaId_() + "/message_templates", {
+    name: WA_APPROVED_TEMPLATE, category: "UTILITY", language: waProp_("WA_LANG", "en"),
+    components: [{ type: "BODY", text: WA_APPROVED_BODY, example: { body_text: [["Nimal"]] } }]
+  });
+  if (r.code < 200 || r.code >= 300) throw new Error("Meta did not accept the template: " + (r.error || "error " + r.code));
+  const st = String(r.data.status || "PENDING").toUpperCase();
+  PropertiesService.getScriptProperties().setProperty("WA_APPROVED_TPL_STATUS", st);
+  return { name: WA_APPROVED_TEMPLATE, status: st, reason: "" };
+}
+
+/* Admin tab action adminWaTemplate: args[0] = "create" | "check" */
+function adminWaTemplate_(what) {
+  return what === "create" ? waApprovedTemplateCreate_() : waApprovedTemplateStatus_();
+}
+
+/* Called after a user is approved. Never throws: returns {notified, why}. */
+function waNotifyApproved_(key, name) {
+  try {
+    if (!waProp_("WA_TOKEN", "") || !waProp_("WA_PHONE_ID", "")) return { notified: false, why: "WhatsApp is not set up." };
+    if (waProp_("WA_APPROVED_TPL_STATUS", "") !== "APPROVED") {
+      /* the stored status may be old: ask Meta again (cheap, only until it is approved) */
+      if (waApprovedTemplateStatus_().status !== "APPROVED") return { notified: false, why: "The 'account approved' template is not approved by Meta yet." };
+    }
+    const to = String(key || "").replace(/^wa:/i, "").replace(/\D/g, "");
+    if (!/^\d{10,15}$/.test(to)) return { notified: false, why: "Not a WhatsApp number." };
+    const first = String(name || "").trim().replace(/\s+/g, " ").slice(0, 40) || "there";
+    const r = waGraph_("post", waProp_("WA_PHONE_ID", "") + "/messages", {
+      messaging_product: "whatsapp", to: to, type: "template",
+      template: { name: WA_APPROVED_TEMPLATE, language: { code: waProp_("WA_LANG", "en") },
+                  components: [{ type: "body", parameters: [{ type: "text", text: first }] }] }
+    });
+    if (r.code < 200 || r.code >= 300) {
+      Logger.log("waNotifyApproved_ " + r.code + " " + r.error);
+      if (/template/i.test(r.error)) PropertiesService.getScriptProperties().deleteProperty("WA_APPROVED_TPL_STATUS");
+      return { notified: false, why: "WhatsApp: " + (r.error || "error " + r.code).slice(0, 150) };
+    }
+    return { notified: true };
+  } catch (e) {
+    return { notified: false, why: String(e.message || e).slice(0, 200) };
+  }
+}
