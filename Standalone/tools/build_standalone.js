@@ -21,7 +21,7 @@ const REMOTE = (/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/
 app = patch(app, /https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/, "local://mastercal", "api url");
 app = patch(app, 'lsSet("mastercal_phone", data.phone || ""); loadApp(); return;', 'lsSet("mastercal_phone", data.phone || ""); loadApp(); if (window.__mcAfterLogin) window.__mcAfterLogin(); return;', "login success");
 app = patch(app, 'action !== "sendQuote");', 'action !== "sendQuote" && action !== "adminWho" && action !== "adminUsers" && action !== "adminSetStatus" && action !== "adminPublish" && action !== "adminReset" && action !== "adminSetRole" && action !== "adminRates" && action !== "adminRatesSave" && action !== "adminWaTemplate" && action !== "appVersion");', "isCalc");
-app = patch(app, 'vcheck: "vcheckPanel" };', 'vcheck: "vcheckPanel", admin: "adminPanel" };', "panels");
+app = patch(app, 'vcheck: "vcheckPanel" };', 'vcheck: "vcheckPanel", bank: "bankPanel", admin: "adminPanel" };', "panels");
 app = patch(app, "const MC_STANDALONE = false;", "const MC_STANDALONE = true;", "standalone flag");   /* Max facility + Early settlement on the 4W tab */
 app = patch(app, /^warmServer\(\);$/m, "/* standalone: no warm-up */", "warm-up");
 
@@ -31,8 +31,8 @@ html = html.replace(/<meta property="og:[^>]*>\n?/g, "").replace(/<meta name="tw
 html = html.replace(/<link rel="(manifest|icon|apple-touch-icon|preconnect)"[^>]*>\n?/g, "");
 html = patch(html, "You are offline — calculations need an internet connection. The app will keep working once you reconnect.",
   "You are offline — calculations use the rates saved on this device. The Market tab needs an internet connection.", "offline bar");
-html = patch(html, '<button type="button" class="tab" data-tab="vcheck">Market</button>', '<button type="button" class="tab" data-tab="vcheck">Market</button>\n    <button type="button" class="tab" data-tab="admin" hidden>Admin</button>', "admin tab");
-html = patch(html, '<div id="vcheckPanel"', '<div id="adminPanel" class="vcPanel" hidden></div>\n  <div id="vcheckPanel"', "admin panel");
+html = patch(html, '<button type="button" class="tab" data-tab="vcheck">Market</button>', '<button type="button" class="tab" data-tab="vcheck">Market</button>\n    <button type="button" class="tab" data-tab="bank">Bank</button>\n    <button type="button" class="tab" data-tab="admin" hidden>Admin</button>', "admin tab");
+html = patch(html, '<div id="vcheckPanel"', '<div id="adminPanel" class="vcPanel" hidden></div>\n  <div id="bankPanel" class="vcPanel" hidden></div>\n  <div id="vcheckPanel"', "admin panel");
 html = patch(html, '<link rel="stylesheet" href="styles.css">', "<style>\n" + rd(path.join(FE, "styles.css")) +
   "\n.tab[hidden]{display:none!important}html:not(.mcCanInstall) #installBar,html:not(.mcCanInstall) #hdrInstall{display:none!important}\n</style>", "css");
 const i0 = html.indexOf('<script src="app.js'); if (i0 < 0) throw new Error("script tag not found");
@@ -50,6 +50,7 @@ const out = head +
   part(app) +
   part(rd(path.join(SA, "app", "online_mode.js"))) +
   part(rd(path.join(SA, "app", "install.js"))) +
+  part(rd(path.join(SA, "app", "bank.js"))) +   /* Bank tab: statement -> monthly credits, read on the device */
   "<script>\n" + rd(path.join(SA, "app", "loader.js")) + "\n</script>\n</body>\n</html>\n";
 fs.writeFileSync(outPath, out);
 console.log("wrote", outPath, (out.length / 1024).toFixed(0) + " KB");
