@@ -79,8 +79,9 @@
     "#adminPanel .rcForm{border:2px solid #1c5e3a}" +
     "#adminPanel .rcRow>label{flex:1 1 170px;min-width:0}#adminPanel .rcRow select,#adminPanel .rcRow input{width:100%;box-sizing:border-box}" +
     "#adminPanel .rcRow:has(.rcSlabs){align-items:flex-start}#adminPanel .rcRow:has(.rcSlabs)>label{margin-top:0}" +
-    "#adminPanel .rcSlabs{flex:3 1 520px;display:flex;flex-direction:column;gap:8px;min-width:0}#adminPanel .rcSlab{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}" +
-    "#adminPanel .rcSlab>label{flex:1 1 150px;max-width:220px}#adminPanel .rcFixed{background:#f4f6f9;color:#334;font-weight:700;text-align:right}" +
+    "#adminPanel .rcSlabs{flex:3 1 520px;display:flex;flex-direction:column;gap:8px;min-width:0}#adminPanel .rcSlab{display:grid;grid-template-columns:minmax(120px,210px) minmax(110px,200px) minmax(110px,1fr) auto;gap:10px;align-items:end}" +
+    "#adminPanel .rcSlab>label{max-width:none;min-width:0}#adminPanel .rcSlab .rcNow{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#adminPanel .rcSlab .rcVal{min-width:0}" +
+    "@media(max-width:600px){#adminPanel .rcSlab{grid-template-columns:1fr 1fr}}#adminPanel .rcFixed{background:#f4f6f9;color:#334;font-weight:700}#adminPanel .rcFixed.num{text-align:right}" +
     "#adminPanel .rcVal{flex:1 1 140px;min-width:110px}#adminPanel .rcRow .rcNow{align-self:flex-end}" +
     "#adminPanel .rcPendWrap{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}#adminPanel .rcPendTbl{flex:1 1 520px;min-width:0;overflow-x:auto}" +
     "#adminPanel .rcPendWrap .rcBtns{margin:0 0 6px}" +
@@ -342,23 +343,7 @@
   var GROUPS = { max: "Maximum", cap: "Capitalised", cat: "Category" };
   function svcCats() { var o = []; rates.service.forEach(function (r) { if (o.indexOf(r.cat) < 0) o.push(r.cat); }); pend.forEach(function (c) { if (c.kind === "addSlab" && o.indexOf(c.cat) < 0) o.push(c.cat); }); return o; }
   function chgCats() { var o = []; rates.charges.forEach(function (r) { if (r.cat && o.indexOf(r.cat) < 0) o.push(r.cat); }); return o; }
-  /* the editable cell the "Change a value" form points at: { id, item, t, cell, opts } */
-  function target() {
-    if (form.area === "product") {
-      var p = prodBy(form.prod) || rates.products[0], f = fieldBy(form.col) || rates.fields[0];
-      if (!p || !f) return null;
-      return { id: TPL + "!" + f.col + p.row, item: p.name + " · " + GROUPS[f.group] + " " + f.label.toLowerCase(), t: f.t, cell: p.cells[f.col], opts: f.opts };
-    }
-    if (form.area === "service") {
-      var r = rates.service.filter(function (x) { return String(x.row) === String(form.slab); })[0] || rates.service[0];
-      if (!r) return null;
-      return { id: TPL + "!" + form.sfield + r.row, t: "money", cell: r[form.sfield],
-               item: "Service charge · " + r.cat + " · from " + fmtVal("money", r.AS.v) + (form.sfield === "AT" ? " · minimum" : " · facility from") };
-    }
-    var c = rates.charges.filter(function (x) { return String(x.row) === String(form.charge); })[0] || rates.charges[0];
-    if (!c) return null;
-    return { id: "Charges!C" + c.row, item: c.cat + " · " + c.name, t: "money", cell: c.C };
-  }
+
   function lbl(text, kid) { return el("label", { className: "rcL" }, [el("span", { text: text }), kid]); }
   function sel(list, cur, onch, labels) {
     return el("select", { on: ["change", function () { onch(this.value); }] }, list.map(function (v, i) {
@@ -378,6 +363,28 @@
   }
 
   /* the ADD form (like ADD BULLET PAYMENT) */
+  /* one line per value: [head] fixed name/amount · Now · new value · ADD (owner's layout) */
+  function multiRows(list, num) {
+    return el("div", { className: "rcSlabs" }, list.map(function (x) {
+      var line = [lbl(x.head, el("input", { type: "text", value: x.fixed, readOnly: true, className: "rcFixed" + (num ? " num" : ""), tabIndex: -1, title: x.fixed })),
+                  el("div", { className: "rcNow", text: "Now: " + (fmtVal(x.t, x.cell.v) || "(empty)"), title: "Now: " + (fmtVal(x.t, x.cell.v) || "(empty)") })];
+      if (x.cell.lock) line.push(el("span", { className: "rcLock", text: "🔒 Formula" }));
+      else {
+        var p0 = pend.filter(function (c) { return c.kind === "set" && c.id === x.id; })[0];
+        var box = valueInput(x.t, p0 ? p0.value : x.cell.v, x.opts, "");
+        if (box.tagName === "INPUT") box.placeholder = "New value" + (x.t === "pct" ? " (%)" : "");
+        box.title = "New value" + (x.t === "pct" ? " (%)" : "");
+        line.push(el("div", { className: "rcVal" }, [box]));
+        line.push(el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
+          var v = fromBox(x.t, box.value);
+          if (v === null) { alert(badMsg(x.t)); return; }
+          if (same(x.cell.v, v)) { alert("This is the same as the current value."); return; }
+          addPend({ kind: "set", id: x.id, item: x.item, from: fmtVal(x.t, x.cell.v), to: fmtVal(x.t, v), value: v, old: x.cell.v });
+        }] }));
+      }
+      return el("div", { className: "rcSlab" }, line);
+    }));
+  }
   function addForm() {
     /* the service charge slabs ("facility value from") never change (owner): only their minimum charge can be changed */
     var kids = [], MODES = ["set", "addProduct", "addCharge"],
@@ -390,8 +397,12 @@
       if (form.area === "product") {
         if (!prodBy(form.prod)) form.prod = rates.products[0] ? rates.products[0].name : "";
         row.push(lbl("Product", sel(rates.products.map(function (p) { return p.name; }), form.prod, function (v) { form.prod = v; renderRates(); })));
-        row.push(lbl("Field", sel(rates.fields.map(function (f) { return f.col; }), form.col, function (v) { form.col = v; renderRates(); },
-          rates.fields.map(function (f) { return GROUPS[f.group] + " · " + f.label; }))));
+        /* ALL the product's values one under the other (same as Service charge) */
+        var pr = prodBy(form.prod);
+        if (pr) row.push(multiRows(rates.fields.map(function (f) {
+          return { head: GROUPS[f.group], fixed: f.label, id: TPL + "!" + f.col + pr.row, t: f.t, cell: pr.cells[f.col], opts: f.opts,
+                   item: pr.name + " · " + GROUPS[f.group] + " " + f.label.toLowerCase() };
+        }), false));
       } else if (form.area === "service") {
         /* the charges category, then ALL its slabs one under the other: facility value from (fixed) · Now · new minimum · ADD */
         var cur = rates.service.filter(function (x) { return String(x.row) === String(form.slab); })[0] || rates.service[0];
@@ -401,25 +412,10 @@
         catL.style.flex = "2 1 300px"; catL.style.maxWidth = "none"; row.push(catL);
         var inCat = rates.service.filter(function (x) { return cur && x.cat === cur.cat; });
         form.sfield = "AT";
-        row.push(el("div", { className: "rcSlabs" }, inCat.map(function (r) {
-          var item = "Service charge · " + r.cat + " · from " + fmtVal("money", r.AS.v) + " · minimum", id = TPL + "!AT" + r.row;
-          var line = [lbl("Facility value from", el("input", { type: "text", value: fmtVal("money", r.AS.v), readOnly: true, className: "rcFixed", tabIndex: -1 })),
-                      el("div", { className: "rcNow", text: "Now: " + (fmtVal("money", r.AT.v) || "(empty)") })];
-          if (r.AT.lock) line.push(el("span", { className: "rcLock", text: "🔒 Formula" }));
-          else {
-            var p0 = pend.filter(function (c) { return c.kind === "set" && c.id === id; })[0];
-            var box = valueInput("money", p0 ? p0.value : r.AT.v, null, "");
-            box.placeholder = "New minimum"; box.title = "New minimum service charge";
-            line.push(el("div", { className: "rcVal" }, [box]));
-            line.push(el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
-              var v = fromBox("money", box.value);
-              if (v === null) { alert(badMsg("money")); return; }
-              if (same(r.AT.v, v)) { alert("This is the same as the current value."); return; }
-              addPend({ kind: "set", id: id, item: item, from: fmtVal("money", r.AT.v), to: fmtVal("money", v), value: v, old: r.AT.v });
-            }] }));
-          }
-          return el("div", { className: "rcSlab" }, line);
-        })));
+        row.push(multiRows(inCat.map(function (r) {
+          return { head: "Facility value from", fixed: fmtVal("money", r.AS.v), id: TPL + "!AT" + r.row, t: "money", cell: r.AT,
+                   item: "Service charge · " + r.cat + " · from " + fmtVal("money", r.AS.v) + " · minimum" };
+        }), true));
       } else {
         /* two steps (owner's layout): the charge category, then the charge */
         var curC = rates.charges.filter(function (x) { return String(x.row) === String(form.charge); })[0] || rates.charges[0];
@@ -427,30 +423,12 @@
         row.push(lbl("Category", sel(ccats, curC ? curC.cat : "", function (v) {
           var first = rates.charges.filter(function (x) { return x.cat === v; })[0]; form.charge = first ? first.row : ""; renderRates(); })));
         var inCC = rates.charges.filter(function (x) { return curC && x.cat === curC.cat; });
-        var chL = lbl("Charge", sel(inCC.map(function (x) { return x.row; }), curC ? curC.row : "", function (v) { form.charge = v; renderRates(); },
-          inCC.map(function (x) { return x.name; })));
-        chL.style.flex = "2 1 240px"; chL.style.maxWidth = "none"; row.push(chL);
+        row.push(multiRows(inCC.map(function (c) {
+          return { head: "Charge", fixed: c.name, id: "Charges!C" + c.row, t: "money", cell: c.C, item: c.cat + " · " + c.name };
+        }), false));
       }
       /* one line: What to add · Area · item · Now · new value · ADD (owner's layout) */
       kids.push(el("div", { className: "rcRow" }, row));
-      var tg = form.area === "service" ? null : target();
-      if (tg) {
-        var now = el("div", { className: "rcNow", text: "Now: " + (fmtVal(tg.t, tg.cell.v) || "(empty)") });
-        if (tg.cell.lock) { row.push(now); row.push(el("span", { className: "rcLock", text: "🔒 This value is a formula: it cannot be changed here." })); kids[kids.length - 1] = el("div", { className: "rcRow" }, row); }
-        else {
-          var inp = valueInput(tg.t, tg.cell.v, tg.opts, "rcNew");
-          if (inp.tagName === "INPUT") inp.placeholder = "New value" + (tg.t === "pct" ? " (%)" : "");
-          inp.title = "New value" + (tg.t === "pct" ? " (%)" : "");
-          row.push(now); row.push(el("div", { className: "rcVal" }, [inp]));
-          row.push(el("button", { type: "button", className: "ab ok rcAdd", text: "ADD", on: ["click", function () {
-              var v = fromBox(tg.t, inp.value);
-              if (v === null) { alert(badMsg(tg.t)); return; }
-              if (same(tg.cell.v, v)) { alert("This is the same as the current value."); return; }
-              addPend({ kind: "set", id: tg.id, item: tg.item, from: fmtVal(tg.t, tg.cell.v), to: fmtVal(tg.t, v), value: v, old: tg.cell.v });
-            }] }));
-          kids[kids.length - 1] = el("div", { className: "rcRow" }, row);
-        }
-      }
     } else if (form.mode === "addProduct") {
       var lim = rates.limits || {}, used = pend.filter(function (c) { return c.kind === "addProduct"; }).length;
       if (lim.freeProducts != null && lim.freeProducts - used <= 0) {
