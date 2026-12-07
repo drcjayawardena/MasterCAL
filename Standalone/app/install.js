@@ -32,7 +32,7 @@
   function help() {
     var old = document.getElementById("mcInstallHelp"); if (old) old.remove();
     var steps, extra = "";
-    var here = location.href.split("#")[0];
+    var here = HERE;
     if (ios && !iosSafari) {
       steps = ["Tap ⋯ / the menu of this app and choose <b>Open in Safari</b> (installing works only in Safari).",
                "In Safari tap <b>Share</b> (the square with the arrow ⬆️).", "Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>."];
@@ -57,13 +57,65 @@
       try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(here).then(function () { alert("Link copied. Paste it in Chrome / Safari."); }, fb); else fb(); } catch (x) { fb(); }
     });
   }
+  /* One tap: the browser's own install dialog where there is one; otherwise move to the browser that can install
+     (Android: Chrome; iPhone: Safari), opening this page there with ?install so it offers the install at once. */
+  /* the "?install" mark (a query, not a #: Android intent links use # themselves) */
+  var HERE = location.origin + location.pathname, cameForInstall = /(^|[?&])install\b/.test(location.search);
+  if (cameForInstall) { try { history.replaceState(null, "", HERE); } catch (e) {} }
+  function toChrome() {
+    location.href = "intent://" + HERE.replace(/^https?:\/\//, "") + "?install#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" +
+      encodeURIComponent(HERE + "?install") + ";end";
+  }
+  function iosArrow() {
+    var old = document.getElementById("mcInstallHelp"); if (old) old.remove();
+    var ipad = /iPad/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var box = document.createElement("div");
+    box.id = "mcInstallHelp"; box.className = "arrow" + (ipad ? " top" : "");
+    if (bar) bar.hidden = true;
+    box.innerHTML = '<div class="box"><h3>📲 Install MasterCAL</h3><div class="big">1. Tap <span class="ico">⬆️</span> <b>Share</b> ' +
+      (ipad ? "(top right)" : "(below)") + '</div><div class="big">2. Tap <b>Add to Home Screen</b></div><div class="btns"><button type="button" class="ok">OK</button></div></div>' +
+      '<div class="pointer">' + (ipad ? "⬆️" : "⬇️") + '</div>';
+    document.body.appendChild(box);
+    box.querySelector(".ok").addEventListener("click", function () { box.remove(); });
+  }
   function install() {
     if (deferred) {
       var d = deferred; d.prompt();
       d.userChoice.then(function (c) { if (c && c.outcome === "accepted") done(); }).catch(function () {});
       return;
     }
+    if (android && !cameForInstall) { toChrome(); return; }                 /* WhatsApp / other browser -> Chrome */
+    if (ios && !iosSafari && !cameForInstall) {                              /* WhatsApp / Chrome on iPhone -> Safari */
+      location.href = "x-safari-" + HERE + "?install";
+      setTimeout(function () { if (document.visibilityState === "visible") help(); }, 1500);
+      return;
+    }
+    if (iosSafari) { iosArrow(); return; }
     help();
+  }
+  /* opened by the button above in Chrome / Safari: offer the install straight away (one more tap: browsers allow
+     the install dialog only after a tap) */
+  if (cameForInstall) {
+    window.addEventListener("load", function () {
+      setTimeout(function () {
+        if (iosSafari) { iosArrow(); return; }
+        if (bar) bar.hidden = true;
+        var box = document.createElement("div");
+        box.id = "mcInstallHelp";
+        box.innerHTML = '<div class="box"><h3>📲 Install MasterCAL</h3><div class="big">Tap the button to add MasterCAL to this phone.</div>' +
+          '<div class="btns"><button type="button" class="no">Later</button><button type="button" class="go">📲 Install now</button></div></div>';
+        document.body.appendChild(box);
+        box.querySelector(".no").addEventListener("click", function () { box.remove(); });
+        box.querySelector(".go").addEventListener("click", function () {
+          box.remove();
+          if (deferred) { install(); return; }
+          /* the browser has not offered the install yet: wait a moment for it */
+          var t0 = Date.now(), iv = setInterval(function () {
+            if (deferred) { clearInterval(iv); install(); } else if (Date.now() - t0 > 3000) { clearInterval(iv); help(); }
+          }, 200);
+        });
+      }, 600);
+    });
   }
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferred = e; banner("Install MasterCAL on this device for quick access."); });
   window.addEventListener("appinstalled", done);

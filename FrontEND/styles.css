@@ -104,6 +104,13 @@ body{
 #mcInstallHelp .btns{ display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
 #mcInstallHelp .btns a, #mcInstallHelp .btns button{ display:inline-flex; align-items:center; height:40px; padding:0 16px; border-radius:9px; font-weight:700; font-size:14px; cursor:pointer; text-decoration:none; border:1px solid var(--brand-700); background:#fff; color:var(--brand-700); }
 #mcInstallHelp .btns .go{ background:var(--brand-700); color:#fff; }
+#mcInstallHelp .big{ font-size:17px; line-height:1.5; margin:0 0 10px; }
+#mcInstallHelp .big .ico{ display:inline-block; background:#eef5f0; border-radius:6px; padding:0 4px; }
+#mcInstallHelp.arrow{ align-items:flex-end; padding-bottom:90px; }
+#mcInstallHelp.arrow.top{ align-items:flex-start; justify-content:flex-end; padding:70px 16px 16px; }
+#mcInstallHelp .pointer{ position:fixed; left:50%; bottom:10px; transform:translateX(-50%); font-size:54px; animation:mcBob 1s ease-in-out infinite; }
+#mcInstallHelp.arrow.top .pointer{ left:auto; right:24px; top:6px; bottom:auto; transform:none; }
+@keyframes mcBob{ 0%,100%{ margin-bottom:0; margin-top:0; } 50%{ margin-bottom:-10px; margin-top:-10px; } }
 .header > div.headerTitle{ flex:1 1 auto; min-width:0; }
 @media (max-width:640px){ .header .headerTitle{ width:auto; } .shareBtn{ padding:7px 10px; font-size:13px; } }
 .header h1{ font-size:26px; font-weight:700; letter-spacing:.3px; line-height:1.1; }
