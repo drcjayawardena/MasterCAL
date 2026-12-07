@@ -79,10 +79,6 @@
 
   var tab = document.querySelector('.tab[data-tab=admin]'), panel = document.getElementById("adminPanel");
   var users = [], filter = "WAITING", q = "", pub = { busy: false, ok: false, text: "" }, sheetUrl = "";
-<<<<<<< HEAD
-  /* Rates & Charges: rates = data from the server (adminRates); the ADDed changes are kept in pend (below) until saved */
-  var view = "users", rates = null, ratesMsg = "", product = "", saving = false;
-=======
   /* the user just approved: a "Send on WhatsApp" box tells them (WhatsApp opens with the message ready; the admin taps Send) */
   var notifyUser = null, APP_LINK = "https://drcjayawardena.github.io/MasterCAL/standalone/";
   function waNotifyUrl(u) {
@@ -101,9 +97,8 @@
                 on: ["click", function () { setTimeout(function () { notifyUser = null; render(); }, 400); }] }),
       el("button", { type: "button", className: "ref", text: "Not now", on: ["click", function () { notifyUser = null; render(); }] })]);
   }
-  /* Rates & Charges: rates = data from the server (adminRates), edits = { id: new value } not saved yet */
-  var view = "users", rates = null, ratesMsg = "", product = "", edits = {}, saving = false;
->>>>>>> install-btn
+  /* Rates & Charges: rates = data from the server (adminRates); the ADDed changes are kept in pend (below) until saved */
+  var view = "users", rates = null, ratesMsg = "", product = "", saving = false;
 
   var FILTERS = { WAITING: "Waiting (new + resets)", PENDING: "New (pending)", RESET: "Reset requests", APPROVED: "Approved",
                   ADMIN: "Admins", BLOCKED: "Blocked", ALL: "All users" };
