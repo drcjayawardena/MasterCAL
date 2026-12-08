@@ -1005,3 +1005,15 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .cmpCard > .cardTitle + .cmpBox{ margin-top:0; }
 #cmpSection.folded > :not(.cardTitle){ display:none; }
 @media (min-width:1100px){ .cmpCard .cmpBar{ max-width:640px; } }
+
+/* CR book preview (Market tab) */
+.vcCrWrap{ display:flex; gap:12px; align-items:flex-start; }
+.vcCrTxt{ flex:1; min-width:0; }
+.vcCrThumb{ flex:0 0 auto; width:96px; height:128px; padding:0; border:1px solid var(--field-bd, #c9d1db); border-radius:8px; background:#fff; overflow:hidden; cursor:zoom-in; }
+.vcCrThumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+.vcCrThumb span{ font-size:12px; font-weight:700; color:#1c5e3a; }
+.vcPhotoOv{ position:fixed; inset:0; z-index:99999; background:#0f1a14; display:flex; flex-direction:column; gap:10px; padding:12px; overflow:auto; }
+.vcPhotoOv img{ max-width:min(100%, 1100px); margin:0 auto; border-radius:6px; background:#fff; }
+.vcPhotoBar{ display:flex; justify-content:space-between; align-items:center; gap:10px; color:#fff; font-weight:700; max-width:1100px; width:100%; margin:0 auto; }
+.vcPhotoBar button{ background:#fff; color:#1c5e3a; border:0; border-radius:8px; padding:10px 16px; font-weight:700; cursor:pointer; }
+@media (max-width:600px){ .vcCrThumb{ width:72px; height:96px; } }

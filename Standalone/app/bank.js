@@ -261,7 +261,7 @@
     });
     return lines.map(function (l) { return l.t.sort(function (a, b) { return a.x - b.x; }); });
   }
-  function pdfLines(buf, say, ask) {
+  function pdfLines(buf, say, ask, thumbs) {
     return script(PDFJS).then(function () {
       var lib = window.pdfjsLib; lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
       var task = lib.getDocument({ data: buf });
@@ -277,7 +277,7 @@
         return pr.then(function () {
           say("Reading page " + n + " of " + doc.numPages + "…");
           return doc.getPage(n).then(function (pg) {
-            return pg.getTextContent().then(function (tc) {
+            return pageThumb(pg, thumbs, n, doc.numPages).then(function () { return pg.getTextContent(); }).then(function (tc) {
               var vp = pg.getViewport({ scale: 1 }), items = [];
               tc.items.forEach(function (it) {
                 var s = String(it.str || "").trim(); if (!s) return;
@@ -295,6 +295,16 @@
         });
       }, Promise.resolve()).then(function () { return all; });
     });
+  }
+  /* a picture of a PDF page for the preview (on this device only) */
+  function pageThumb(pg, thumbs, n, total) {
+    if (!thumbs) return Promise.resolve();
+    var vp = pg.getViewport({ scale: 1.6 }), c = document.createElement("canvas");
+    c.width = vp.width; c.height = vp.height;
+    var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    return pg.render({ canvasContext: g, viewport: vp }).promise.then(function () {
+      thumbs.push({ url: c.toDataURL("image/jpeg", 0.85), label: "page " + n + (total > 1 ? " of " + total : "") });
+    }, function () {});
   }
   /* "12/01/2026 SALARY" in one item -> separate tokens (positions spread over the item) */
   function splitWords(lines) {
@@ -331,13 +341,14 @@
       return ocr(c, say, "Scanned page " + n + " of " + total + ": reading (OCR)");
     });
   }
-  function readFile(f, say, ask) {
+  function readFile(f, say, ask, thumbs) {
     return new Promise(function (ok, no) {
       var r = new FileReader();
       r.onload = function () { ok(r.result); }; r.onerror = function () { no(new Error("Could not open " + f.name)); };
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) r.readAsArrayBuffer(f); else r.readAsDataURL(f);
     }).then(function (data) {
-      if (typeof data !== "string") return pdfLines(data, say, ask);
+      if (typeof data !== "string") return pdfLines(data, say, ask, thumbs);
+      if (thumbs) thumbs.push({ url: data, label: "" });
       return prep(data).then(function (img) { return ocr(img, say, f.name + ": reading (OCR)"); });
     });
   }
@@ -369,7 +380,7 @@
   /* ---------------- the tab ---------------- */
   var panel = document.getElementById("bankPanel");
   if (!panel) return;
-  var state = { busy: false, msg: "", files: [], res: null, info: {}, last: "" };
+  var state = { busy: false, msg: "", files: [], res: null, info: {}, last: "", prev: [] };
   var css = document.createElement("style");
   css.textContent =
     "#bankPanel .bkCard{background:#fff;border:1px solid #d5dbe3;border-radius:10px;padding:14px;margin-bottom:12px}" +
@@ -401,6 +412,12 @@
     ".bkOvBar{display:flex;gap:10px;align-items:center;justify-content:space-between;color:#fff;font-size:14px;font-weight:700;max-width:900px;width:100%;margin:0 auto}" +
     ".bkOv .bkBtn{display:inline-block;background:#1c5e3a;color:#fff;border:0;border-radius:8px;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer}" +
     ".bkOv .bkBtn.sec{background:#fff;color:#1c5e3a}" +
+    "#bankPanel .bkPrevs summary{cursor:pointer;list-style:revert}#bankPanel .bkPrevs .bkNote{display:inline;margin:0}" +
+    "#bankPanel .bkThumbs{display:flex;gap:10px;overflow-x:auto;padding:10px 2px 4px}" +
+    "#bankPanel .bkThumb{flex:0 0 auto;width:130px;background:#f6f8fa;border:1px solid #d5dbe3;border-radius:8px;padding:6px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit}" +
+    "#bankPanel .bkThumb img{width:100%;height:170px;object-fit:cover;object-position:top;background:#fff;border-radius:4px}" +
+    "#bankPanel .bkThumb span{font-size:11px;color:#445;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+    ".bkOvBar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}" +
     "#bankPanel .bkPrev img{width:100%;max-width:760px;display:block;border:1px solid #e3e7ec;border-radius:6px}";
   document.head.appendChild(css);
 
@@ -447,10 +464,16 @@
   function go(files) {
     if (!files || !files.length || state.busy) return;
     files = Array.prototype.slice.call(files);   /* the file box is emptied right after this call */
-    state.busy = true; state.res = null; state.files = Array.prototype.map.call(files, function (f) { return f.name; }); state.msg = "Opening…"; render();
+    state.busy = true; state.res = null; state.prev = []; state.files = Array.prototype.map.call(files, function (f) { return f.name; }); state.msg = "Opening…"; render();
     var all = [], names = state.files.slice();
     Array.prototype.reduce.call(files, function (pr, f) {
-      return pr.then(function () { return readFile(f, say, function (q) { return window.prompt(q); }).then(function (lines) { all.push(lines); }); });
+      return pr.then(function () {
+        var th = [];
+        return readFile(f, say, function (q) { return window.prompt(q); }, th).then(function (lines) {
+          all.push(lines);
+          th.forEach(function (t) { state.prev.push({ url: t.url, label: f.name + (t.label ? " — " + t.label : "") }); });
+        });
+      });
     }, Promise.resolve()).then(function () {
       /* photos / scans of one statement: join them into one statement, page by page */
       var j = joinPhotos(files, all, names); all = j.all; names = j.names;
@@ -488,9 +511,10 @@
         "🔒 The statement is read on this device only — it is not uploaded or saved." }),
       el("div", { className: "bkPick" }, [inp,
         el("button", { type: "button", className: "bkBtn", disabled: state.busy, text: state.busy ? "Reading…" : "📄 Choose statement", on: ["click", function () { inp.click(); }] }),
-        state.res ? el("button", { type: "button", className: "bkBtn sec", text: "Clear", on: ["click", function () { state = { busy: false, msg: "", files: [], res: null, info: {}, last: "" }; render(); }] }) : null]),
+        state.res ? el("button", { type: "button", className: "bkBtn sec", text: "Clear", on: ["click", function () { state = { busy: false, msg: "", files: [], res: null, info: {}, last: "", prev: [] }; render(); }] }) : null]),
       state.files.length ? el("div", { className: "bkFiles", text: "📎 " + state.files.join(", ") }) : null,
       el("div", { className: "bkMsg", id: "bkMsg", text: state.msg })]));
+    if (state.prev.length && !state.busy) panel.appendChild(previewCard(state.prev));
     var r = state.res; if (!r || !r.tx.length) return;
 
     var total = 0, count = 0;
@@ -775,6 +799,30 @@
   }
   var MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   function canShareFile(f) { try { return !!(navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } }
+  /* the statement as chosen (each photo / PDF page), to compare with the figures; tap a page to see it full size */
+  function previewCard(list) {
+    var open = list.length <= 6;
+    return el("details", { className: "bkCard bkPrevs", open: open }, [
+      el("summary", {}, [el("span", { className: "bkFoldT", text: "👁️ Statement preview" }),
+        el("span", { className: "bkNote", text: " " + list.length + " page" + (list.length === 1 ? "" : "s") + " · tap a page to enlarge" })]),
+      el("div", { className: "bkThumbs" }, list.map(function (p, i) {
+        return el("button", { type: "button", className: "bkThumb", title: p.label, on: ["click", function () { pageView(list, i); }] }, [
+          el("img", { src: p.url, alt: p.label, loading: "lazy" }), el("span", { text: p.label })]);
+      }))]);
+  }
+  function pageView(list, i) {
+    var ov, img = el("img", { alt: "" }), cap = el("span", {});
+    function show(k) { i = (k + list.length) % list.length; img.src = list[i].url; cap.textContent = (i + 1) + " / " + list.length + " · " + list[i].label; }
+    function close() { ov.remove(); document.removeEventListener("keydown", key); }
+    function key(e) { if (e.key === "Escape") close(); else if (e.key === "ArrowRight") show(i + 1); else if (e.key === "ArrowLeft") show(i - 1); }
+    ov = el("div", { className: "bkOv" }, [
+      el("div", { className: "bkOvBar" }, [cap, el("button", { type: "button", className: "bkBtn sec", text: "✕ Close", on: ["click", close] })]),
+      img,
+      list.length > 1 ? el("div", { className: "bkOvBar" }, [
+        el("button", { type: "button", className: "bkBtn", text: "◀ Previous", on: ["click", function () { show(i - 1); }] }),
+        el("button", { type: "button", className: "bkBtn", text: "Next ▶", on: ["click", function () { show(i + 1); }] })]) : null]);
+    show(i); document.body.appendChild(ov); document.addEventListener("keydown", key);
+  }
   /* phones: a plain download often gives a file that cannot be opened (installed app / Apps Script link),
      so the JPEG is shown full screen to long-press and save, with a Share button */
   function showImage(c, name, note) {

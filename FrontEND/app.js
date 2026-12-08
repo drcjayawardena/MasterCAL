@@ -4512,15 +4512,41 @@ async function vcCrApply(d) {
   if (d.model) runVehicleCheck();
 }
 
+/* a photo full screen (tap ✕, Esc or outside the photo to close) */
+function vcPhotoView(url, title) {
+  const ov = document.createElement("div");
+  ov.className = "vcPhotoOv";
+  ov.innerHTML = '<div class="vcPhotoBar"><span>' + escapeHtml(title || "") + '</span><button type="button">✕ Close</button></div><img alt="">';
+  ov.querySelector("img").src = url;
+  const close = function () { ov.remove(); document.removeEventListener("keydown", key); };
+  const key = function (e) { if (e.key === "Escape") close(); };
+  ov.querySelector("button").addEventListener("click", close);
+  ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+  document.addEventListener("keydown", key);
+  document.body.appendChild(ov);
+}
+
 function setupCrScan() {
   const btn = document.getElementById("vcCrBtn"), file = document.getElementById("vcCrFile"), msg = document.getElementById("vcCrMsg");
   if (!btn || !file || btn.dataset.ready) return;
   btn.dataset.ready = "1";
-  const say = function (html, err) { msg.innerHTML = html; msg.hidden = false; msg.classList.toggle("err", !!err); };
+  /* the CR photo is shown next to what was read from it (on this device only, not kept); tap it to enlarge */
+  let prevUrl = "", prevPdf = false;
+  const say = function (html, err) {
+    msg.innerHTML = prevUrl
+      ? '<div class="vcCrWrap"><button type="button" class="vcCrThumb" title="CR preview — tap to enlarge">' +
+        (prevPdf ? '<span>📄 PDF<br>tap to open</span>' : '<img src="' + prevUrl + '" alt="CR preview">') + '</button><div class="vcCrTxt">' + html + '</div></div>'
+      : html;
+    msg.hidden = false; msg.classList.toggle("err", !!err);
+    const t = msg.querySelector(".vcCrThumb");
+    if (t) t.addEventListener("click", function () { if (prevPdf) window.open(prevUrl, "_blank"); else vcPhotoView(prevUrl, "CR book"); });
+  };
   btn.addEventListener("click", function () { file.value = ""; file.click(); });
   file.addEventListener("change", function () {
     const f = file.files && file.files[0];
     if (!f) return;
+    if (prevUrl) URL.revokeObjectURL(prevUrl);
+    prevUrl = URL.createObjectURL(f); prevPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
     btn.disabled = true;
     say("📷 Reading the CR book… (about 10 seconds)");
     vcCrPrepare(f)
