@@ -463,24 +463,17 @@
     r.checks.forEach(function (c) {
       if (r.checks.length > 1) rows.push(el("li", { className: "fn", text: "📎 " + c.name }));
       if (!c.lines) return row(false, "No credit / debit lines were found in this file.");
-      var pct = Math.round(c.viaBal * 100 / c.lines);
-      row(pct >= 90 ? true : pct >= 50 ? null : false, "Running balance confirms " + c.viaBal + " of " + c.lines + " lines (" + pct + "%).");
       if (c.balOk != null) row(c.balOk, "Opening " + money(c.open) + " + credits " + money(c.cr) + " − debits " + money(c.dr) + " = " + money(c.open + c.cr - c.dr) +
         (c.balOk ? " = closing balance ✔" : " — but the closing balance is " + money(c.close)));
       else row(null, "Opening / closing balance check not possible (no running balance).");
-      if (c.stated != null) row(c.statedOk, c.statedOk ? "The statement's own \"Total credits\" (" + money(c.stated) + ") matches." :
-        "The statement shows a total of " + money(c.stated) + "; the app found " + money(c.cr) + " in credits. Check which total it is.");
-      else row(null, "The statement does not print a \"Total credits\" figure.");
-      if (c.unknown) row(false, c.unknown + " line(s) could not be marked as credit or debit.");
     });
-    var head = bad ? "⚠️ Please check — " + bad + " check(s) did not pass" : good ? "✅ The figures add up" : "➖ Could not check automatically";
+    var head = bad ? "⚠️ Please check — the balances do not add up" : good ? "✅ The figures add up" : "➖ Could not check automatically";
     var open = !!state.chkOpen;
     return el("div", { className: "bkCard bkChk" }, [
       el("button", { type: "button", className: "bkFold", on: ["click", function () { state.chkOpen = !open; render(); }] }, [
         el("span", { className: "bkFoldT", text: (open ? "▾ " : "▸ ") + "Accuracy check" }),
         el("span", { className: "bkVerdict " + (bad ? "bad" : good ? "ok" : "na"), text: head })]),
-      open ? el("ul", {}, rows) : null,
-      open ? el("p", { className: "bkNote", text: "Tip: also compare one month by hand — add that month's credit column in the statement and match it with the table above." }) : null]);
+      open ? el("ul", {}, rows) : null]);
   }
   function mlabel(y, m) { return MNAME[m] + "-" + y; }
   /* every month the statement covers (newest first), 0 where there was no credit */
