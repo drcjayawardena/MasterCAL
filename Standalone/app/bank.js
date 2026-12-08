@@ -470,14 +470,21 @@
       if (t.viaBal) c.viaBal++; if (t.kind === "") c.unknown++;
     });
     c.cr = Math.round(c.cr * 100) / 100; c.dr = Math.round(c.dr * 100) / 100;
-    /* opening + credits - debits = closing */
-    var wb = tx.filter(function (t) { return t.bal != null; });
-    if (wb.length >= 2) {
-      var f = wb[0], open = f.kind === "BAL" ? f.bal : f.kind === "CR" ? f.bal - f.amt : f.kind === "DR" ? f.bal + f.amt : null;
-      if (open != null && wb[0] === tx[0]) {
-        c.open = Math.round(open * 100) / 100; c.close = wb[wb.length - 1].bal;
-        c.balOk = Math.abs(c.open + c.cr - c.dr - c.close) < 0.01;
-      }
+    /* opening + credits - debits = closing, from the first line whose balance is known to the last one
+       (a first / last line that could not be read, e.g. on a photo, does not stop the check) */
+    var i0 = -1, i1 = -1;
+    tx.forEach(function (t, i) {
+      if (t.bal == null) return;
+      if (i0 < 0 && (t.kind === "BAL" || ((t.kind === "CR" || t.kind === "DR") && t.amt != null))) i0 = i;
+      if (i0 >= 0) i1 = i;
+    });
+    if (i0 >= 0 && i1 > i0) {
+      var f = tx[i0], open = f.kind === "BAL" ? f.bal : f.kind === "CR" ? f.bal - f.amt : f.bal + f.amt, cr = 0, dr = 0;
+      for (var k = i0; k <= i1; k++) { if (tx[k].kind === "CR") cr += tx[k].amt; else if (tx[k].kind === "DR") dr += tx[k].amt; }
+      c.open = Math.round(open * 100) / 100; c.close = tx[i1].bal;
+      c.bcr = Math.round(cr * 100) / 100; c.bdr = Math.round(dr * 100) / 100;
+      c.balOk = Math.abs(c.open + c.bcr - c.bdr - c.close) < 0.01;
+      if (i0 > 0 || i1 < tx.length - 1) c.range = dstr(tx[i0]) + " to " + dstr(tx[i1]);
     }
     /* the statement's own "Total credits" figure, when it prints one */
     lines.forEach(function (l) {
@@ -497,7 +504,7 @@
     r.checks.forEach(function (c) {
       if (r.checks.length > 1 || /photo pages/.test(c.name)) rows.push(el("li", { className: "fn", text: "📎 " + c.name }));
       if (!c.lines) return row(false, "No credit / debit lines were found in this file.");
-      if (c.balOk != null) row(c.balOk, "Opening " + money(c.open) + " + credits " + money(c.cr) + " − debits " + money(c.dr) + " = " + money(c.open + c.cr - c.dr) +
+      if (c.balOk != null) row(c.balOk, (c.range ? "(" + c.range + ") " : "") + "Opening " + money(c.open) + " + credits " + money(c.bcr) + " − debits " + money(c.bdr) + " = " + money(c.open + c.bcr - c.bdr) +
         (c.balOk ? " = closing balance ✔" : " — but the closing balance is " + money(c.close)));
       else row(null, "Opening / closing balance check not possible (no running balance).");
     });
