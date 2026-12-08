@@ -276,6 +276,8 @@
     "#bankPanel .bkF em{font-style:normal;font-weight:600;font-size:11px}#bankPanel .bkF em.got{color:#1c7a3e}#bankPanel .bkF em.miss{color:#b26a00}" +
     "#bankPanel .bkChk ul{list-style:none;margin:8px 0;padding:0}#bankPanel .bkChk li{padding:6px 0;border-bottom:1px solid #eef1f5;font-size:14px}" +
     "#bankPanel .bkChk li.bad{color:#b3261e}#bankPanel .bkChk li.na{color:#667}#bankPanel .bkChk li.fn{font-weight:700;color:#334;border:0;padding-top:10px}" +
+    "#bankPanel .bkFold{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:100%;background:none;border:0;padding:0;cursor:pointer;text-align:left;font:inherit}" +
+    "#bankPanel .bkFoldT{font-size:18px;font-weight:700;color:#1c5e3a}" +
     "#bankPanel .bkVerdict{font-weight:800;padding:9px 12px;border-radius:8px;font-size:15px}#bankPanel .bkVerdict.ok{background:#e7f5ec;color:#1c5e3a}" +
     "#bankPanel .bkVerdict.bad{background:#fdecea;color:#b3261e}#bankPanel .bkVerdict.na{background:#f1f3f6;color:#556}" +
     ".bkOv{position:fixed;inset:0;z-index:99999;background:#0f1a14;display:flex;flex-direction:column;gap:10px;padding:12px;overflow:auto}" +
@@ -468,11 +470,13 @@
       if (c.unknown) row(false, c.unknown + " line(s) could not be marked as credit or debit.");
     });
     var head = bad ? "⚠️ Please check — " + bad + " check(s) did not pass" : good ? "✅ The figures add up" : "➖ Could not check automatically";
+    var open = !!state.chkOpen;
     return el("div", { className: "bkCard bkChk" }, [
-      el("h2", { text: "Accuracy check" }),
-      el("div", { className: "bkVerdict " + (bad ? "bad" : good ? "ok" : "na"), text: head }),
-      el("ul", {}, rows),
-      el("p", { className: "bkNote", text: "Tip: also compare one month by hand — add that month's credit column in the statement and match it with the table above." })]);
+      el("button", { type: "button", className: "bkFold", on: ["click", function () { state.chkOpen = !open; render(); }] }, [
+        el("span", { className: "bkFoldT", text: (open ? "▾ " : "▸ ") + "Accuracy check" }),
+        el("span", { className: "bkVerdict " + (bad ? "bad" : good ? "ok" : "na"), text: head })]),
+      open ? el("ul", {}, rows) : null,
+      open ? el("p", { className: "bkNote", text: "Tip: also compare one month by hand — add that month's credit column in the statement and match it with the table above." }) : null]);
   }
   function mlabel(y, m) { return MNAME[m] + "-" + y; }
   /* every month the statement covers (newest first), 0 where there was no credit */
