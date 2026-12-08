@@ -180,11 +180,8 @@
       el("button", { type: "button", className: view === "users" ? "on" : "", text: "👥 Users " + (view === "users" ? "▾" : "▸"),
                      on: ["click", function () { view = view === "users" ? "" : "users"; render(); }] }),
       el("button", { type: "button", className: view === "rates" ? "on" : "", text: "💰 Rates & Charges " + (view === "rates" ? "▾" : "▸"),
-                     on: ["click", function () { view = view === "rates" ? "" : "rates"; if (view && !rates) loadRates(); render(); }] }),
-      el("button", { type: "button", className: view === "grades" ? "on" : "", text: "📐 Valuation grades & exposure " + (view === "grades" ? "▾" : "▸"),
-                     on: ["click", function () { view = view === "grades" ? "" : "grades"; if (view && !vg.list) loadGrades(); render(); }] })]));
+                     on: ["click", function () { view = view === "rates" ? "" : "rates"; if (view && !rates) loadRates(); if (view && !vg.list && !vg.busy) loadGrades(); render(); }] })]));
     if (view === "rates") { renderRates(); return; }
-    if (view === "grades") { panel.appendChild(gradesBox()); return; }
     if (view !== "users") return;
     var sel = el("select", { on: ["change", function () { filter = this.value; render(); }] },
       ["WAITING", "PENDING", "RESET", "APPROVED", "ADMIN", "BLOCKED", "ALL"].map(function (v) { var o = el("option", { value: v, text: FILTERS[v] }); if (v === filter) o.selected = true; return o; }));
@@ -327,11 +324,11 @@
   var vg = { list: null, busy: false, msg: "", ok: false };
   function loadGrades() {
     vg.busy = true; vg.msg = "";
-    api("valGrades").then(function (r) { vg = { list: r.map(function (x) { return { g: x.g, val: x.val, exp: x.exp }; }), busy: false, msg: "", ok: false }; render(); })
-      .catch(function (e) { vg.busy = false; vg.msg = e.message || "Could not load the grades."; render(); });
+    api("valGrades").then(function (r) { vg = { list: r.map(function (x) { return { g: x.g, val: x.val, exp: x.exp }; }), busy: false, msg: "", ok: false }; renderRates(); })
+      .catch(function (e) { vg.busy = false; vg.msg = e.message || "Could not load the grades."; renderRates(); });
   }
   function gradesBox() {
-    var box = el("div", { className: "adPub adGr" });
+    var box = el("div", { className: "adPub adGr", style: "margin-top:14px" });
     box.appendChild(el("div", { className: "adPubTxt" }, [el("b", { text: "Valuation grades & maximum exposure" }),
       el("span", { text: "Market tab: Company valuation = estimated market value × Valuation %. Maximum exposure = that company valuation × Max exposure %." })]));
     if (!vg.list) { box.appendChild(el("div", { className: "adPubMsg" + (vg.busy ? " ok" : ""), text: vg.busy ? "Loading…" : vg.msg })); return box; }
@@ -344,12 +341,12 @@
         el("td", {}, [el("input", { type: "text", value: x.g, maxLength: 3, className: "adGrG", on: ["input", function () { x.g = this.value.toUpperCase(); }] })]),
         el("td", {}, [num(x, "val", 300), el("span", { text: " %" })]),
         el("td", {}, [num(x, "exp", 100), el("span", { text: " %" })]),
-        el("td", {}, [el("button", { className: "ab no", type: "button", text: "✕", title: "Remove this grade", on: ["click", function () { vg.list.splice(i, 1); vg.ok = false; render(); }] })])]);
+        el("td", {}, [el("button", { className: "ab no", type: "button", text: "✕", title: "Remove this grade", on: ["click", function () { vg.list.splice(i, 1); vg.ok = false; renderRates(); }] })])]);
     }));
     box.appendChild(el("div", { style: "flex-basis:100%;overflow-x:auto" }, [el("table", { className: "adGrT" }, [
       el("thead", {}, [el("tr", {}, ["Grade", "Valuation %", "Max exposure %", ""].map(function (h) { return el("th", { text: h }); }))]), body])]));
     box.appendChild(el("div", { className: "adPubBtns" }, [
-      el("button", { className: "ref", type: "button", text: "+ Add grade", on: ["click", function () { vg.list.push({ g: "", val: 100, exp: 50 }); render(); }] }),
+      el("button", { className: "ref", type: "button", text: "+ Add grade", on: ["click", function () { vg.list.push({ g: "", val: 100, exp: 50 }); renderRates(); }] }),
       el("button", { className: "ab ok", type: "button", disabled: vg.busy, text: vg.busy ? "Saving…" : "💾 Save", on: ["click", saveGrades] })]));
     box.appendChild(el("div", { className: "adPubMsg" + (vg.ok ? " ok" : ""), text: vg.msg }));
     return box;
@@ -358,12 +355,12 @@
     var list = vg.list.map(function (x) { return { g: String(x.g || "").trim().toUpperCase(), val: Number(x.val), exp: Number(x.exp) }; });
     if (!window.confirm("Save these valuation grades?\n\n" + list.map(function (x) { return x.g + ": valuation " + x.val + "%, max exposure " + x.exp + "%"; }).join("\n") +
                         "\n\nAll staff get them at their next Check in the Market tab.")) return;
-    vg.busy = true; vg.msg = ""; render();
+    vg.busy = true; vg.msg = ""; renderRates();
     api("adminValGradesSave", [list]).then(function (r) {
       vg = { list: r.map(function (x) { return { g: x.g, val: x.val, exp: x.exp }; }), busy: false, ok: true, msg: "Saved ✅ All staff get the new grades at their next Check in the Market tab." };
       if (window.vcSetValGrades) window.vcSetValGrades(r);
-      render();
-    }).catch(function (e) { vg.busy = false; vg.ok = false; vg.msg = e.message || "Could not save."; render(); });
+      renderRates();
+    }).catch(function (e) { vg.busy = false; vg.ok = false; vg.msg = e.message || "Could not save."; renderRates(); });
   }
 
   /* ---------- Rates & Charges ----------
@@ -603,11 +600,12 @@
     if (view !== "rates") return;
     var keep = window.scrollY;
     while (panel.lastChild && panel.lastChild.className !== "adView") panel.removeChild(panel.lastChild);
-    if (!rates) { panel.appendChild(el("div", { className: "adMsg", text: ratesMsg || "Loading rates…", style: "color:#556" })); return; }
+    if (!rates) { panel.appendChild(el("div", { className: "adMsg", text: ratesMsg || "Loading rates…", style: "color:#556" })); panel.appendChild(gradesBox()); return; }
     if (ratesMsg) panel.appendChild(el("div", { className: "adMsg", text: ratesMsg, style: /✅/.test(ratesMsg) ? "color:#1c5e3a" : (/Saving/.test(ratesMsg) ? "color:#556" : "") }));
     panel.appendChild(addForm());
     panel.appendChild(pendCard());
     viewCards().forEach(function (n) { panel.appendChild(n); });
+    panel.appendChild(gradesBox());   /* Market tab valuation grades: saved on their own (server), not with the sheet changes */
     window.scrollTo(0, keep);
   }
   function review() {
