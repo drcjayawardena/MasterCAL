@@ -3256,9 +3256,9 @@ function vcSetValGrades(list) {
   VC_VAL_GRADES = v; VC_MAX_EXPOSURE = e;
   const sel = document.getElementById("vcValGrade");
   if (!sel) return;
-  const cur = sel.value, fmt = function (n) { return String(Math.round(n * 10000) / 100); };
+  const cur = sel.value;
   sel.innerHTML = '<option value="">Select</option>' + Object.keys(v).map(function (g) {
-    return '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + ' · ' + fmt(v[g]) + '% · max ' + fmt(e[g]) + '%</option>';
+    return '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + '</option>';
   }).join("");
   sel.value = v[cur] != null ? cur : "";
   vcShowGrade(document.getElementById("vcOut"));
@@ -3274,12 +3274,13 @@ function vcShowGrade(out) {
   const val = r ? Math.round(v.value * r / 10000) * 10000 : 0, down = function (x) { return Math.floor(x / 10000) * 10000; };
   const co = out.querySelector("#vcCoBox"), guide = co ? Number(co.getAttribute("data-v")) || 0 : 0;
   const html = r
-    ? '<div class="vcCo vcGr" id="vcGradeBox"><div><span>Company valuation · Grade ' + g + ' (' + pct + ')</span><b>' + vcRs(val) + '</b></div>' +
-      '<small>Estimated market value ' + vcRs(v.value) + ' × ' + pct + ' (grade ' + g + ').' +
-      (co ? ' The valuation guide amount is shown separately above.' : '') + '</small>' +
-      (ex ? '<div class="vcExp"><span>Maximum exposure · Grade ' + g + ' (' + exPct + ')</span><b>' + vcRs(down(val * ex)) + '</b></div>' +
-            '<small>' + exPct + ' of the Grade ' + g + ' company valuation ' + vcRs(val) + '.' +
-            (guide ? ' On the valuation guide amount ' + vcRs(guide) + ': <b>' + vcRs(down(guide * ex)) + '</b>.' : '') + '</small>' : '') +
+    /* folded (owner): the heading and the amount; tap to see the grade and how it is worked out */
+    ? '<div class="vcCo vcGr" id="vcGradeBox"><details class="vcGrD"><summary><span>Company valuation</span><b>' + vcRs(val) + '</b></summary>' +
+      '<small>Grade ' + g + ' (' + pct + ') · Estimated market value ' + vcRs(v.value) + ' × ' + pct + '.' +
+      (co ? ' The valuation guide amount is shown separately above.' : '') + '</small></details>' +
+      (ex ? '<details class="vcGrD vcExp"><summary><span>Maximum exposure</span><b>' + vcRs(down(val * ex)) + '</b></summary>' +
+            '<small>Grade ' + g + ' (' + exPct + ') · ' + exPct + ' of the company valuation ' + vcRs(val) + '.' +
+            (guide ? ' On the valuation guide amount ' + vcRs(guide) + ': <b>' + vcRs(down(guide * ex)) + '</b>.' : '') + '</small></details>' : '') +
       '</div>'
     : '<div class="vcCo vcGr none" id="vcGradeBox"><div><span>Company valuation by grade</span><b>Select the Valuation grade (A–Z) above</b></div></div>';
   mv.insertAdjacentHTML("beforebegin", html);

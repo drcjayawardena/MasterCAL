@@ -798,6 +798,14 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcCo.vcGr{ background:#f3eefb; border-color:#cbb8ea; }
 .vcCo.vcGr > div b{ color:#5b2a9e; }
 .vcCo .vcExp{ margin-top:10px; padding-top:8px; border-top:1px dashed #cbb8ea; }
+.vcGrD > summary{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; cursor:pointer; list-style:none; }
+.vcGrD > summary::-webkit-details-marker{ display:none; }
+.vcGrD > summary span{ font-weight:700; font-size:14px; }
+.vcGrD > summary span::before{ content:"▸ "; color:#5b2a9e; }
+.vcGrD[open] > summary span::before{ content:"▾ "; }
+.vcGrD > summary b{ font-size:22px; color:#5b2a9e; }
+.vcGrD.vcExp > summary b{ color:#b3261e; }
+.vcGrD > small{ display:block; margin-top:4px; color:#4a5a70; }
 .vcCo.vcGr > .vcExp b{ color:#b3261e; }
 .vcCo.vcGr.none > div b{ font-size:14px; color:#6b5a85; font-weight:600; }
 .vcCoList{ list-style:none; margin:6px 0 0; padding:0; font-size:13px; }
