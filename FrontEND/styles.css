@@ -680,7 +680,7 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcPanel{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px;
   box-shadow:0 6px 18px rgba(20,40,60,.05); }
 .vcPanel[hidden]{ display:none !important; }
-.vcForm{ display:grid; grid-template-columns:repeat(6,minmax(0,1fr)) auto; gap:10px; align-items:end; }
+.vcForm{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)) auto; gap:10px; align-items:end; }
 .vcForm label span{ display:block; font-size:12px; font-weight:700; color:var(--muted); margin-bottom:4px; }
 .vcForm input, .vcForm select{ width:100%; height:38px; border:1px solid var(--field-bd); border-radius:8px; padding:0 10px; font-size:14px; background:var(--field); }
 .vcForm select:disabled{ opacity:.6; }
@@ -795,6 +795,9 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcCo > div span{ font-weight:700; font-size:14px; }
 .vcCo > div b{ font-size:22px; color:#0d47a1; }
 .vcCo > small{ display:block; margin-top:4px; color:#4a5a70; }
+.vcCo.vcGr{ background:#f3eefb; border-color:#cbb8ea; }
+.vcCo.vcGr > div b{ color:#5b2a9e; }
+.vcCo.vcGr.none > div b{ font-size:14px; color:#6b5a85; font-weight:600; }
 .vcCoList{ list-style:none; margin:6px 0 0; padding:0; font-size:13px; }
 .vcCoList li{ display:flex; justify-content:space-between; gap:10px; padding:3px 6px; border-bottom:1px solid #d3e0f2; }
 .waQuote{ grid-column:1 / -1; width:100%; box-sizing:border-box; }

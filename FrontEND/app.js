@@ -3135,7 +3135,10 @@ function setupVehicleCheck() {
   };
   gradeSel.addEventListener("change", function () { fillYears(); refineYears(); });
   /* common chassis code under the form: any change of make / model / grade / year */
-  document.getElementById("vcForm").addEventListener("change", function () { setTimeout(vcShowChassis, 0); vcClearResults(); });
+  document.getElementById("vcForm").addEventListener("change", function (e) {
+    if (e.target && e.target.id === "vcValGrade") { vcShowGrade(document.getElementById("vcOut")); return; }   /* only the graded value changes */
+    setTimeout(vcShowChassis, 0); vcClearResults();
+  });
   setupCrScan();
   document.getElementById("vcForm").addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -3235,9 +3238,28 @@ function vcShowValuation(out) {
                                     : 'Median of the ' + v.n + ' ' + v.parts[0][0] + ' ad prices only.') + riyaTip +
     (v.lo ? '<span class="vcRange">Most ads: <b>' + vcRs(v.lo) + ' – ' + vcRs(v.hi) + '</b> (the middle half of the ad prices)</span>' : '') +
     vcCtyNote() + '</small></div>');
+  vcShowGrade(out);
 }
 
 function vcRs(n) { return n ? "Rs " + Number(n).toLocaleString("en-US") : "-"; }
+
+/* COMPANY VALUATION BY GRADE: the officer grades the vehicle (A–Z); the company valuation is the estimated market value
+   times the grade's rate, rounded to the nearest Rs 10,000. Shown apart from the valuation guide row (vcCoBox). */
+const VC_VAL_GRADES = { A: 1.30, B: 1.30, C: 1.17, D: 1.00, Z: 1.00 };
+function vcShowGrade(out) {
+  if (!out) return;
+  const old = out.querySelector("#vcGradeBox"); if (old) old.remove();
+  const v = vcValuation(), mv = out.querySelector("#vcValBox");
+  if (!v || !mv) return;
+  const sel = document.getElementById("vcValGrade"), g = sel ? sel.value : "", r = VC_VAL_GRADES[g];
+  const pct = r ? Math.round(r * 100) + "%" : "";
+  const html = r
+    ? '<div class="vcCo vcGr" id="vcGradeBox"><div><span>Company valuation · Grade ' + g + ' (' + pct + ')</span><b>' + vcRs(Math.round(v.value * r / 10000) * 10000) + '</b></div>' +
+      '<small>Estimated market value ' + vcRs(v.value) + ' × ' + pct + ' (grade ' + g + ').' +
+      (out.querySelector("#vcCoBox") ? ' The valuation guide amount is shown separately above.' : '') + '</small></div>'
+    : '<div class="vcCo vcGr none" id="vcGradeBox"><div><span>Company valuation by grade</span><b>Select the Valuation grade (A–Z) above</b></div></div>';
+  mv.insertAdjacentHTML("beforebegin", html);
+}
 
 /* COMPANY VALUATION: our own guide (sheet "ValGuid"), shown apart from the ad prices.
    Only the row of the selected make + model + year; nothing when the guide has no such row. */
@@ -3245,7 +3267,7 @@ function vcCompanyHtml(c) {
   const rows = c && !c.error && c.rows || [];
   if (!rows.length) return "";
   const label = function (x) { return escapeHtml([x.make, x.model, x.year, x.reg ? 'reg. ' + x.reg : ''].filter(Boolean).join(' ')); };
-  return '<div class="vcCo" id="vcCoBox"><div><span>Company valuation</span><b>' + vcRs(rows[0].value) + '</b></div>' +
+  return '<div class="vcCo" id="vcCoBox"><div><span>Company valuation · valuation guide</span><b>' + vcRs(rows[0].value) + '</b></div>' +
     (rows.length > 1
       ? '<ul class="vcCoList">' + rows.map(function (x) { return '<li><span>' + label(x) + '</span><b>' + vcRs(x.value) + '</b></li>'; }).join("") + '</ul>'
       : '<small>' + label(rows[0]) + '</small>') + '</div>';
