@@ -301,13 +301,47 @@
   function money(v) { return Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function say(t) { state.msg = t; var m = document.getElementById("bkMsg"); if (m) { m.textContent = t; m.className = "bkMsg"; } }
 
+  /* Several photos = the pages of one statement. They are put in page order (by the dates on each page;
+     the file name when the dates are the same), a page photographed twice is used once, and the lines are joined,
+     so the running balance runs on from page to page. PDFs stay as they are. */
+  function joinPhotos(files, all, names) {
+    var pages = [], rest = [], restNames = [];
+    files.forEach(function (f, i) {
+      if (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|bmp|gif)$/i.test(f.name)) pages.push({ name: names[i], lines: all[i] });
+      else { rest.push(all[i]); restNames.push(names[i]); }
+    });
+    if (pages.length < 2) return { all: all, names: names };
+    var seen = {}, kept = [], newest = 0, oldest = 0;
+    pages.forEach(function (pg) {
+      var tx = parse(pg.lines).tx.filter(function (t) { return t.y; });
+      var keys = tx.map(function (t) { return [t.y, t.m, t.d, t.amts.map(function (a) { return a.v; }).join(",")].join("|"); });
+      var dup = keys.length && keys.filter(function (k) { return seen[k]; }).length >= keys.length * 0.8;
+      if (dup) return;
+      keys.forEach(function (k) { seen[k] = 1; });
+      if (tx.length) { pg.first = dayNo(tx[0]); pg.last = dayNo(tx[tx.length - 1]); if (pg.first > pg.last) newest++; else if (pg.first < pg.last) oldest++; }
+      kept.push(pg);
+    });
+    var desc = newest > oldest;   /* newest-first statements: the newest page first */
+    var nat = function (a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true }); };
+    kept.sort(function (a, b) {
+      var fa = a.first, fb = b.first;
+      if (fa != null && fb != null && fa !== fb) return desc ? fb - fa : fa - fb;
+      return nat(a.name, b.name);
+    });
+    var lines = []; kept.forEach(function (pg) { lines = lines.concat(pg.lines); });
+    var label = kept.length + " photo pages" + (pages.length > kept.length ? " (" + (pages.length - kept.length) + " repeated page left out)" : "");
+    return { all: [lines].concat(rest), names: [label].concat(restNames) };
+  }
   function go(files) {
     if (!files || !files.length || state.busy) return;
+    files = Array.prototype.slice.call(files);   /* the file box is emptied right after this call */
     state.busy = true; state.res = null; state.files = Array.prototype.map.call(files, function (f) { return f.name; }); state.msg = "Opening…"; render();
     var all = [], names = state.files.slice();
     Array.prototype.reduce.call(files, function (pr, f) {
       return pr.then(function () { return readFile(f, say, function (q) { return window.prompt(q); }).then(function (lines) { all.push(lines); }); });
     }, Promise.resolve()).then(function () {
+      /* photos / scans of one statement: join them into one statement, page by page */
+      var j = joinPhotos(files, all, names); all = j.all; names = j.names;
       /* each file separately (each has its own balance chain), then together */
       var tx = [], how = {};
       var checks = [];
@@ -461,7 +495,7 @@
     var rows = [], bad = 0, good = 0;
     function row(ok, t) { if (ok === true) good++; else if (ok === false) bad++; rows.push(el("li", { className: ok === true ? "ok" : ok === false ? "bad" : "na", text: (ok === true ? "✅ " : ok === false ? "⚠️ " : "➖ ") + t })); }
     r.checks.forEach(function (c) {
-      if (r.checks.length > 1) rows.push(el("li", { className: "fn", text: "📎 " + c.name }));
+      if (r.checks.length > 1 || /photo pages/.test(c.name)) rows.push(el("li", { className: "fn", text: "📎 " + c.name }));
       if (!c.lines) return row(false, "No credit / debit lines were found in this file.");
       if (c.balOk != null) row(c.balOk, "Opening " + money(c.open) + " + credits " + money(c.cr) + " − debits " + money(c.dr) + " = " + money(c.open + c.cr - c.dr) +
         (c.balOk ? " = closing balance ✔" : " — but the closing balance is " + money(c.close)));
