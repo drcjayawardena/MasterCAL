@@ -521,7 +521,7 @@
   function drawReport(info, rows, ex) {
     ex = ex || [];
     var W = 760, P = 20, RH = 34, TH = 30, TR = 28, S = 2;
-    var H = P + RH * 5 + 14 + RH + 10 + RH + 14 + TH + TR * Math.max(rows.length, 1) + P + (ex.length ? 18 + 26 + TH + TR * ex.length : 0);
+    var H = P + RH * 5 + 14 + RH + 10 + RH + 14 + TH + TR * Math.max(rows.length, 1) + P + (ex.length ? 18 + 26 + TH + TR * ex.length : 18 + 30);
     var c = document.createElement("canvas"); c.width = W * S; c.height = H * S;
     var g = c.getContext("2d"); g.scale(S, S);
     g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
@@ -553,7 +553,12 @@
       txt(money(r.total), split + (x + w - split) / 2, y + TR / 2, "center", "#111", "16px Arial, sans-serif");
       g.strokeRect(x + .5, y + .5, w, TR); line(split + .5, y, split + .5, y + TR); y += TR;
     });
-    /* credits left out of the totals */
+    /* credits left out of the totals (also said when there are none) */
+    if (!ex.length) {
+      y += 18;
+      g.fillStyle = "#f1f7f3"; g.fillRect(x, y, w, 30); g.strokeStyle = "#9cc3ab"; g.strokeRect(x + .5, y + .5, w, 30); g.strokeStyle = "#222";
+      txt("NOT INCLUDED IN THE TOTALS ABOVE: NONE — no reversals or abnormal credits were found", x + w / 2, y + 15, "center", "#1c5e3a", "bold 14px Arial, sans-serif");
+    }
     if (ex.length) {
       y += 18;
       var sum = 0; ex.forEach(function (t) { sum += t.amt; });
@@ -645,7 +650,8 @@
     [["Name", info.name], ["Bank", info.bank], ["Branch", info.branch], ["Acc type", info.type], ["Acc no", info.acc]].forEach(function (f) { if (f[1]) t.push(f[0] + ": " + String(f[1]).toUpperCase()); });
     t.push("", "Last " + n + " months total: Rs " + money(total), "Last " + n + " months average: Rs " + money(n ? total / n : 0), "");
     rows.forEach(function (r) { t.push(mlabel(r.y, r.m) + "  -  Rs " + money(r.total)); });
-    if (ex && ex.length) {
+    if (!ex || !ex.length) t.push("", "Not included in the totals: none (no reversals or abnormal credits were found)");
+    else {
       t.push("", "Not included in the totals:");
       ex.forEach(function (x) { t.push(dstr(x) + "  " + x.text + "  Rs " + money(x.amt) + "  (" + x.ex + ")"); });
     }
