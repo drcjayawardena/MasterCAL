@@ -314,7 +314,8 @@
       tx = tx.filter(function (t) { var k = t.bal != null ? [t.y, t.m, t.d, t.amt, t.bal].join("|") : [t.y, t.m, t.d, t.amt, t.text].join("|"); if (seen[k]) return false; seen[k] = 1; return true; });
       tx.sort(function (a, b) { return (a.y - b.y) || (a.m - b.m) || (a.d - b.d); });
       state.info = guessInfo(all);
-      state.res = { checks: checks, tx: tx, sum: summary(tx), how: Object.keys(how), unknown: tx.filter(function (t) { return !t.kind; }).length };
+      flagOdd(tx);
+      state.res = { checks: checks, tx: tx, sum: summary(counted(tx)), how: Object.keys(how), unknown: tx.filter(function (t) { return !t.kind; }).length };
       state.busy = false;
       state.msg = tx.length ? "" : "No transactions were found. Is this a bank statement? A clearer scan or the PDF from online banking works best.";
       render();
@@ -357,6 +358,7 @@
       r.unknown ? el("div", { className: "bkWarn", text: "⚠️ " + r.unknown + " line(s) could not be marked as credit or debit and are not counted." }) : null]));
     panel.appendChild(checkCard(r));
 
+    panel.appendChild(oddCard(r));
     panel.appendChild(reportCard(r));
   }
 
@@ -483,9 +485,43 @@
     for (var k = hi; k >= lo; k--) { var y = Math.floor((k - 1) / 12), m = k - y * 12; out.push({ y: y, m: m, total: by[k] || 0 }); }
     return last ? out.slice(0, last) : out;
   }
-  function drawReport(info, rows) {
+  /* credits that are not real income: reversals (ATM / card / cheque returns) and abnormal one-off amounts */
+  var REV = /revers|\brev\b|\brvsl\b|\brvs\b|refund|returned|\breturn\b|chargeback|charge back|cancel+ed|\bcancel|unsuccess|failed|\bdispute/i;
+  var CARD = /\batm\b|\bpos\b|\bcdm\b|card|eftpos|\bvisa\b|master ?card|cash ?w\/?d|withdraw/i;
+  function dayNo(t) { return Date.UTC(t.y, t.m - 1, t.d) / 864e5; }
+  function median(a) { a = a.slice().sort(function (x, y) { return x - y; }); var n = a.length; return n ? (n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2) : 0; }
+  function flagOdd(tx) {
+    var used = {};
+    tx.forEach(function (t, i) {
+      t.ex = ""; t.inc = false;
+      if (t.kind !== "CR") return;
+      if (REV.test(t.text)) { t.ex = CARD.test(t.text) ? "ATM / card reversal" : "Reversal / return"; return; }
+      /* the same amount taken out (ATM / card) within 3 days before, and given back */
+      for (var j = i - 1; j >= 0; j--) {
+        var d = tx[j], gap = dayNo(t) - dayNo(d);
+        if (gap > 3) break;
+        if (d.kind === "DR" && !used[j] && Math.abs(d.amt - t.amt) < 0.005 && (CARD.test(d.text) || CARD.test(t.text))) { used[j] = 1; t.ex = "ATM / card reversal"; return; }
+      }
+    });
+    /* abnormal: one credit bigger than 1.5 x a normal month's credits and 3 x a normal credit */
+    var by = {}, amts = [];
+    tx.forEach(function (t) { if (t.kind === "CR" && !t.ex) { var k = t.y * 12 + t.m; by[k] = (by[k] || 0) + t.amt; amts.push(t.amt); } });
+    var months = Object.keys(by).map(function (k) { return by[k]; });
+    if (months.length < 2 || amts.length < 4) return;
+    var mm = median(months), ma = median(amts);
+    tx.forEach(function (t) { if (t.kind === "CR" && !t.ex && t.amt > 1.5 * mm && t.amt > 3 * ma) t.ex = "Abnormal amount"; });
+  }
+  function counted(tx) { return tx.filter(function (t) { return !(t.ex && !t.inc); }); }
+  function dstr(t) { return (t.d < 10 ? "0" : "") + t.d + "-" + MNAME[t.m] + "-" + t.y; }
+  /* excluded credits inside the months shown on the report */
+  function excluded(r, rows) {
+    var inRows = {}; rows.forEach(function (m) { inRows[m.y * 12 + m.m] = 1; });
+    return r.tx.filter(function (t) { return t.ex && !t.inc && inRows[t.y * 12 + t.m]; });
+  }
+  function drawReport(info, rows, ex) {
+    ex = ex || [];
     var W = 760, P = 20, RH = 34, TH = 30, TR = 28, S = 2;
-    var H = P + RH * 5 + 14 + RH + 10 + RH + 14 + TH + TR * Math.max(rows.length, 1) + P;
+    var H = P + RH * 5 + 14 + RH + 10 + RH + 14 + TH + TR * Math.max(rows.length, 1) + P + (ex.length ? 18 + 26 + TH + TR * ex.length : 0);
     var c = document.createElement("canvas"); c.width = W * S; c.height = H * S;
     var g = c.getContext("2d"); g.scale(S, S);
     g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
@@ -517,6 +553,29 @@
       txt(money(r.total), split + (x + w - split) / 2, y + TR / 2, "center", "#111", "16px Arial, sans-serif");
       g.strokeRect(x + .5, y + .5, w, TR); line(split + .5, y, split + .5, y + TR); y += TR;
     });
+    /* credits left out of the totals */
+    if (ex.length) {
+      y += 18;
+      var sum = 0; ex.forEach(function (t) { sum += t.amt; });
+      txt("NOT INCLUDED IN THE TOTALS ABOVE (" + ex.length + ") — Rs " + money(sum), x, y + 13, "left", "#b45309", "bold 15px Arial, sans-serif");
+      y += 26;
+      var cx = [x, x + 110, x + 430, x + 565, x + w];
+      g.fillStyle = "#7f8c99"; g.fillRect(x, y, w, TH);
+      ["DATE", "DESCRIPTION", "AMOUNT", "REASON"].forEach(function (h, i) { txt(h, (cx[i] + cx[i + 1]) / 2, y + TH / 2, "center", "#fff", "bold 14px Arial, sans-serif"); });
+      g.strokeRect(x + .5, y + .5, w, TH); y += TH;
+      ex.forEach(function (t) {
+        var f = "14px Arial, sans-serif", d = String(t.text || "").toUpperCase();
+        g.font = f; while (d.length > 3 && g.measureText(d).width > cx[2] - cx[1] - 12) d = d.slice(0, -2);
+        if (d !== String(t.text || "").toUpperCase()) d = d.replace(/.$/, "…");
+        txt(dstr(t), (cx[0] + cx[1]) / 2, y + TR / 2, "center", "#111", f);
+        txt(d, cx[1] + 6, y + TR / 2, "left", "#111", f);
+        txt(money(t.amt), cx[3] - 8, y + TR / 2, "right", "#111", f);
+        txt(t.ex, (cx[3] + cx[4]) / 2, y + TR / 2, "center", "#b45309", "bold 13px Arial, sans-serif");
+        g.strokeRect(x + .5, y + .5, w, TR);
+        for (var k = 1; k < 4; k++) line(cx[k] + .5, y, cx[k] + .5, y + TR);
+        y += TR;
+      });
+    }
     return c;
   }
   function b64bytes(d) { var s = atob(d.split(",")[1]), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
@@ -580,17 +639,21 @@
     save(blob, name); note(what + " saved (" + name + ") — see Downloads.");
   }
   function jpegBlob(c) { return new Promise(function (ok) { c.toBlob(ok, "image/jpeg", 0.92); }); }
-  function mailText(info, rows) {
+  function mailText(info, rows, ex) {
     var total = 0; rows.forEach(function (r) { total += r.total; });
     var n = rows.length, t = [];
     [["Name", info.name], ["Bank", info.bank], ["Branch", info.branch], ["Acc type", info.type], ["Acc no", info.acc]].forEach(function (f) { if (f[1]) t.push(f[0] + ": " + String(f[1]).toUpperCase()); });
     t.push("", "Last " + n + " months total: Rs " + money(total), "Last " + n + " months average: Rs " + money(n ? total / n : 0), "");
     rows.forEach(function (r) { t.push(mlabel(r.y, r.m) + "  -  Rs " + money(r.total)); });
+    if (ex && ex.length) {
+      t.push("", "Not included in the totals:");
+      ex.forEach(function (x) { t.push(dstr(x) + "  " + x.text + "  Rs " + money(x.amt) + "  (" + x.ex + ")"); });
+    }
     return t.join("\n");
   }
-  function email(info, rows, c, note) {
+  function email(info, rows, c, note, ex) {
     var subj = "Bank statement receipts" + (info.name ? " - " + String(info.name).toUpperCase() : "");
-    var body = mailText(info, rows);
+    var body = mailText(info, rows, ex);
     var file = new File([pdfFrom(c)], fname(info, "pdf"), { type: "application/pdf" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       navigator.share({ files: [file], title: subj, text: body }).catch(function () {});
@@ -601,6 +664,19 @@
     window.location.href = "mailto:?subject=" + encodeURIComponent(subj) + "&body=" + encodeURIComponent(body + "\n\n(Report PDF attached)");
   }
 
+  function oddCard(r) {
+    var odd = r.tx.filter(function (t) { return t.ex; });
+    var kids = [el("h2", { text: "🚫 Left out of the totals (" + odd.filter(function (t) { return !t.inc; }).length + ")" })];
+    if (!odd.length) { kids.push(el("p", { className: "bkNote", text: "No reversals or abnormal credits were found — every credit is counted." })); return el("div", { className: "bkCard" }, kids); }
+    kids.push(el("p", { className: "bkNote", text: "Reversals (ATM / card / cheque returns) and abnormal one-off credits are not counted. Tick “Count” to add one back. They are listed under the report." }));
+    kids.push(el("div", { style: "overflow-x:auto" }, [el("table", {}, [
+      el("thead", {}, [el("tr", {}, [el("th", { text: "Count" }), el("th", { text: "Date" }), el("th", { text: "Description" }), el("th", { className: "n", text: "Amount" }), el("th", { text: "Reason" })])]),
+      el("tbody", {}, odd.map(function (t) {
+        var cb = el("input", { type: "checkbox", checked: t.inc, on: ["change", function () { t.inc = cb.checked; r.sum = summary(counted(r.tx)); render(); }] });
+        return el("tr", { style: t.inc ? "" : "color:#8a5a00" }, [el("td", {}, [cb]), el("td", { text: dstr(t) }), el("td", { text: t.text }), el("td", { className: "n", text: money(t.amt) }), el("td", { text: t.ex })]);
+      }))])]));
+    return el("div", { className: "bkCard" }, kids);
+  }
   function reportCard(r) {
     var info = state.info, inputs = {};
     function field(key, label, kind) {
@@ -621,7 +697,7 @@
     var prev = el("div", { className: "bkPrev" }), msg = el("div", { className: "bkMsg" });
     function rows() { return monthRows(r, +state.last || 0); }
     var cv = null;
-    function paint() { cv = drawReport(info, rows()); prev.textContent = ""; var im = new Image(); im.src = cv.toDataURL("image/png"); im.alt = "Report preview"; prev.appendChild(im); }
+    function paint() { cv = drawReport(info, rows(), excluded(r, rows())); prev.textContent = ""; var im = new Image(); im.src = cv.toDataURL("image/png"); im.alt = "Report preview"; prev.appendChild(im); }
     function note(t) { msg.textContent = t; }
     var card = el("div", { className: "bkCard" }, [
       el("h2", { text: "📑 Report (JPEG / PDF / Email)" }),
@@ -634,7 +710,7 @@
       el("div", { className: "bkPick", style: "margin-top:10px" }, [
         el("button", { type: "button", className: "bkBtn", text: "🖼️ Save JPEG", on: ["click", function () { if (MOBILE) showImage(cv, fname(info, "jpg"), note); else jpegBlob(cv).then(function (b) { save(b, fname(info, "jpg")); note("JPEG saved (" + fname(info, "jpg") + ") — see Downloads."); }); }] }),
         el("button", { type: "button", className: "bkBtn", text: "📄 Save PDF", on: ["click", function () { giveFile(pdfFrom(cv), fname(info, "pdf"), note, "PDF"); }] }),
-        el("button", { type: "button", className: "bkBtn sec", text: "📧 Send by email", on: ["click", function () { email(info, rows(), cv, note); }] })]),
+        el("button", { type: "button", className: "bkBtn sec", text: "📧 Send by email", on: ["click", function () { email(info, rows(), cv, note, excluded(r, rows())); }] })]),
       msg]);
     paint();
     return card;
