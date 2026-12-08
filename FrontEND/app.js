@@ -3232,12 +3232,11 @@ function vcShowValuation(out) {
   const riyaTip = !vcMedian.riya.length && out.querySelector("#vcPasteBtn") ? " Calculate the riyasewana prices below to include riyasewana.com." : "";
   const co = out.querySelector("#vcCoBox");   /* the company valuation stays on top */
   (co || out).insertAdjacentHTML(co ? "afterend" : "afterbegin",
-    '<div class="vcVal' + (mcFoldable() ? ' vcValFold folded' : '') + '" id="vcValBox"><div' +
-    (mcFoldable() ? ' role="button" tabindex="0" aria-expanded="false"' : '') + '><span>Estimated market value</span><b>' + vcRs(v.value) + '</b></div>' +
+    '<div class="vcVal" id="vcValBox"><details class="vcValD"><summary><span>Estimated market value</span><b>' + vcRs(v.value) + '</b></summary>' +
     '<small>' + (v.parts.length > 1 ? 'Median of all ' + v.n + ' ad prices (' + from + '), rounded to the nearest Rs 10,000.'
                                     : 'Median of the ' + v.n + ' ' + v.parts[0][0] + ' ad prices only.') + riyaTip +
     (v.lo ? '<span class="vcRange">Most ads: <b>' + vcRs(v.lo) + ' – ' + vcRs(v.hi) + '</b> (the middle half of the ad prices)</span>' : '') +
-    vcCtyNote() + '</small></div>');
+    vcCtyNote() + '</small></details></div>');
   vcShowGrade(out);
 }
 

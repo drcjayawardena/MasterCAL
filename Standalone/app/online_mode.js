@@ -26,7 +26,7 @@
     "#adminPanel button.ab{padding:6px 12px;border:0;border-radius:6px;font-weight:700;cursor:pointer;margin-right:6px;color:#fff}" +
     "#adminPanel button.ab.ok{background:#1c5e3a}#adminPanel button.ab.no{background:#d8261c}#adminPanel button.ref{background:#fff;border:1px solid #c9d1db;border-radius:8px;padding:8px 12px;cursor:pointer}" +
     "#adminPanel .adMsg{margin:8px 0;font-size:13px;color:#c62828}" +
-    "#adminPanel table.adGrT{min-width:0}#adminPanel .adGrT td,#adminPanel .adGrT th{padding:6px 6px}#adminPanel .adGrT input{width:84px}#adminPanel .adGrT input.adGrG{width:70px;text-transform:uppercase;font-weight:700}" +
+    "#adminPanel table.adGrT{min-width:0}#adminPanel .adGrT td,#adminPanel .adGrT th{padding:6px 6px}#adminPanel .adGrT input,#adminPanel .rcCard .adGrT td input{width:100%;min-width:56px;box-sizing:border-box}#adminPanel .rcCard .adGrT td input.adGrG{width:70px;min-width:0}#adminPanel .adGrT td>span{display:none}#adminPanel .adGrT td:last-child{width:1%}#adminPanel .adGrT input.adGrG{width:70px;text-transform:uppercase;font-weight:700}" +
     "#adminPanel .adTpl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 10px;padding:8px 10px;border:1px solid #d8dee8;border-radius:8px;background:#f7f9fc;font-size:13px}" +
     "#adminPanel .adTpl.ok{background:#eaf7ef;border-color:#b9e0c7}" +
     "#adminPanel .adTpl .adTplTxt{flex:1 1 220px;color:#334}" +
@@ -449,9 +449,13 @@
     if (MODES.indexOf(form.mode) < 0) form.mode = "set";
     kids.push(el("div", { className: "rcRow" }, [lbl("What to add", sel(MODES, form.mode, function (v) { form.mode = v; renderRates(); }, ML))]));
     if (form.mode === "set") {
-      var AREAS = ["product", "service", "charge"];
-      var row = [lbl("Area", sel(AREAS, form.area, function (v) { form.area = v; renderRates(); }, ["Product rates", "Service charge", "Charges"]))];
-      if (form.area === "product") {
+      var AREAS = ["product", "service", "charge", "grades"], gb = null;
+      var row = [lbl("Area", sel(AREAS, form.area, function (v) { form.area = v; renderRates(); }, ["Product rates", "Service charge", "Charges", "Valuation grades & maximum exposure"]))];
+      if (form.area === "grades") {
+        /* Market tab grades: saved on their own (server), not with the sheet changes */
+        if (!vg.list && !vg.busy) loadGrades();
+        gb = gradesBox(); gb.style.maxWidth = "640px"; gb.style.marginTop = "0";
+      } else if (form.area === "product") {
         if (!prodBy(form.prod)) form.prod = rates.products[0] ? rates.products[0].name : "";
         row.push(lbl("Product", sel(rates.products.map(function (p) { return p.name; }), form.prod, function (v) { form.prod = v; renderRates(); })));
         /* ALL the product's values one under the other (same as Service charge) */
@@ -486,6 +490,7 @@
       }
       /* one line: What to add · Area · item · Now · new value · ADD (owner's layout) */
       kids.push(el("div", { className: "rcRow" }, row));
+      if (gb) kids.push(gb);   /* under the Area line */
     } else if (form.mode === "addProduct") {
       var lim = rates.limits || {}, used = pend.filter(function (c) { return c.kind === "addProduct"; }).length;
       if (lim.freeProducts != null && lim.freeProducts - used <= 0) {
@@ -600,12 +605,11 @@
     if (view !== "rates") return;
     var keep = window.scrollY;
     while (panel.lastChild && panel.lastChild.className !== "adView") panel.removeChild(panel.lastChild);
-    if (!rates) { panel.appendChild(el("div", { className: "adMsg", text: ratesMsg || "Loading rates…", style: "color:#556" })); panel.appendChild(gradesBox()); return; }
+    if (!rates) { panel.appendChild(el("div", { className: "adMsg", text: ratesMsg || "Loading rates…", style: "color:#556" })); return; }
     if (ratesMsg) panel.appendChild(el("div", { className: "adMsg", text: ratesMsg, style: /✅/.test(ratesMsg) ? "color:#1c5e3a" : (/Saving/.test(ratesMsg) ? "color:#556" : "") }));
     panel.appendChild(addForm());
     panel.appendChild(pendCard());
     viewCards().forEach(function (n) { panel.appendChild(n); });
-    panel.appendChild(gradesBox());   /* Market tab valuation grades: saved on their own (server), not with the sheet changes */
     window.scrollTo(0, keep);
   }
   function review() {

@@ -800,6 +800,10 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcCo .vcExp{ margin-top:10px; padding-top:8px; border-top:1px dashed #cbb8ea; }
 .vcGrD > summary{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; cursor:pointer; list-style:none; }
 .vcGrD > summary::-webkit-details-marker{ display:none; }
+.vcValD > summary{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; cursor:pointer; list-style:none; }
+.vcValD > summary::-webkit-details-marker{ display:none; }
+.vcValD > summary span::before{ content:"▸ "; color:#1b5e20; }
+.vcValD[open] > summary span::before{ content:"▾ "; }
 .vcGrD > summary span{ font-weight:700; font-size:14px; }
 .vcGrD > summary span::before{ content:"▸ "; color:#5b2a9e; }
 .vcGrD[open] > summary span::before{ content:"▾ "; }
