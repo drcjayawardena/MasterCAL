@@ -276,6 +276,10 @@
     "#bankPanel .bkF em{font-style:normal;font-weight:600;font-size:11px}#bankPanel .bkF em.got{color:#1c7a3e}#bankPanel .bkF em.miss{color:#b26a00}" +
     "#bankPanel .bkChk ul{list-style:none;margin:8px 0;padding:0}#bankPanel .bkChk li{padding:6px 0;border-bottom:1px solid #eef1f5;font-size:14px}" +
     "#bankPanel .bkChk li.bad{color:#b3261e}#bankPanel .bkChk li.na{color:#667}#bankPanel .bkChk li.fn{font-weight:700;color:#334;border:0;padding-top:10px}" +
+    "#bankPanel .bkOdd tr.off td{color:#8a5a00;background:#fffaf0}#bankPanel .bkOdd input{width:18px;height:18px}" +
+    "#bankPanel .bkOdd{table-layout:auto}#bankPanel .bkOdd th,#bankPanel .bkOdd td{padding:8px 6px;font-size:13px;vertical-align:top}" +
+    "#bankPanel .bkOdd td.cb,#bankPanel .bkOdd th:first-child{width:46px}#bankPanel .bkOdd td.n{white-space:nowrap;font-weight:700}" +
+    "#bankPanel .bkOdd .d{font-size:12px;color:#667}#bankPanel .bkOdd .why{font-size:12px;font-weight:700;color:#b45309;margin-top:2px}" +
     "#bankPanel .bkFold{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:100%;background:none;border:0;padding:0;cursor:pointer;text-align:left;font:inherit}" +
     "#bankPanel .bkFoldT{font-size:18px;font-weight:700;color:#1c5e3a}" +
     "#bankPanel .bkVerdict{font-weight:800;padding:9px 12px;border-radius:8px;font-size:15px}#bankPanel .bkVerdict.ok{background:#e7f5ec;color:#1c5e3a}" +
@@ -497,7 +501,7 @@
   function flagOdd(tx) {
     var used = {};
     tx.forEach(function (t, i) {
-      t.ex = ""; t.inc = false;
+      t.ex = "";
       if (t.kind !== "CR") return;
       if (REV.test(t.text)) { t.ex = CARD.test(t.text) ? "ATM / card reversal" : "Reversal / return"; return; }
       /* the same amount taken out (ATM / card) within 3 days before, and given back */
@@ -511,16 +515,20 @@
     var by = {}, amts = [];
     tx.forEach(function (t) { if (t.kind === "CR" && !t.ex) { var k = t.y * 12 + t.m; by[k] = (by[k] || 0) + t.amt; amts.push(t.amt); } });
     var months = Object.keys(by).map(function (k) { return by[k]; });
-    if (months.length < 2 || amts.length < 4) return;
+    if (months.length < 2 || amts.length < 4) return useDefaults(tx);
     var mm = median(months), ma = median(amts);
     tx.forEach(function (t) { if (t.kind === "CR" && !t.ex && t.amt > 1.5 * mm && t.amt > 3 * ma) t.ex = "Abnormal amount"; });
+    useDefaults(tx);
   }
-  function counted(tx) { return tx.filter(function (t) { return !(t.ex && !t.inc); }); }
+  /* each credit can be counted or left out by the staff member; the app's own picks are only the starting point */
+  function useDefaults(tx) { tx.forEach(function (t) { if (t.kind === "CR") t.use = !t.ex; }); }
+  function why(t) { return t.ex || "Left out by staff"; }
+  function counted(tx) { return tx.filter(function (t) { return t.kind !== "CR" || t.use; }); }
   function dstr(t) { return (t.d < 10 ? "0" : "") + t.d + "-" + MNAME[t.m] + "-" + t.y; }
   /* excluded credits inside the months shown on the report */
   function excluded(r, rows) {
     var inRows = {}; rows.forEach(function (m) { inRows[m.y * 12 + m.m] = 1; });
-    return r.tx.filter(function (t) { return t.ex && !t.inc && inRows[t.y * 12 + t.m]; });
+    return r.tx.filter(function (t) { return t.kind === "CR" && !t.use && inRows[t.y * 12 + t.m]; });
   }
   function drawReport(info, rows, ex) {
     ex = ex || [];
@@ -579,7 +587,7 @@
         txt(dstr(t), (cx[0] + cx[1]) / 2, y + TR / 2, "center", "#111", f);
         txt(d, cx[1] + 6, y + TR / 2, "left", "#111", f);
         txt(money(t.amt), cx[3] - 8, y + TR / 2, "right", "#111", f);
-        txt(t.ex, (cx[3] + cx[4]) / 2, y + TR / 2, "center", "#b45309", "bold 13px Arial, sans-serif");
+        txt(why(t), (cx[3] + cx[4]) / 2, y + TR / 2, "center", "#b45309", "bold 13px Arial, sans-serif");
         g.strokeRect(x + .5, y + .5, w, TR);
         for (var k = 1; k < 4; k++) line(cx[k] + .5, y, cx[k] + .5, y + TR);
         y += TR;
@@ -657,7 +665,7 @@
     if (!ex || !ex.length) t.push("", "Not included in the totals: none (no reversals or abnormal credits were found)");
     else {
       t.push("", "Not included in the totals:");
-      ex.forEach(function (x) { t.push(dstr(x) + "  " + x.text + "  Rs " + money(x.amt) + "  (" + x.ex + ")"); });
+      ex.forEach(function (x) { t.push(dstr(x) + "  " + x.text + "  Rs " + money(x.amt) + "  (" + why(x) + ")"); });
     }
     return t.join("\n");
   }
@@ -675,16 +683,25 @@
   }
 
   function oddCard(r) {
-    var odd = r.tx.filter(function (t) { return t.ex; });
-    var kids = [el("h2", { text: "🚫 Left out of the totals (" + odd.filter(function (t) { return !t.inc; }).length + ")" })];
-    if (!odd.length) { kids.push(el("p", { className: "bkNote", text: "No reversals or abnormal credits were found — every credit is counted." })); return el("div", { className: "bkCard" }, kids); }
-    kids.push(el("p", { className: "bkNote", text: "Reversals (ATM / card / cheque returns) and abnormal one-off credits are not counted. Tick “Count” to add one back. They are listed under the report." }));
-    kids.push(el("div", { style: "overflow-x:auto" }, [el("table", {}, [
-      el("thead", {}, [el("tr", {}, [el("th", { text: "Count" }), el("th", { text: "Date" }), el("th", { text: "Description" }), el("th", { className: "n", text: "Amount" }), el("th", { text: "Reason" })])]),
-      el("tbody", {}, odd.map(function (t) {
-        var cb = el("input", { type: "checkbox", checked: t.inc, on: ["change", function () { t.inc = cb.checked; r.sum = summary(counted(r.tx)); render(); }] });
-        return el("tr", { style: t.inc ? "" : "color:#8a5a00" }, [el("td", {}, [cb]), el("td", { text: dstr(t) }), el("td", { text: t.text }), el("td", { className: "n", text: money(t.amt) }), el("td", { text: t.ex })]);
+    var crs = r.tx.filter(function (t) { return t.kind === "CR"; });
+    var out = crs.filter(function (t) { return !t.use; });
+    var all = !!state.allCr;
+    var list = all ? crs : crs.filter(function (t) { return !t.use || t.ex; });
+    var kids = [el("h2", { text: "🚫 Left out of the totals (" + out.length + ")" }),
+      el("p", { className: "bkNote", text: "Tick “Count” to add a credit to the summary, untick it to leave it out. Reversals (ATM / card / cheque returns) and abnormal one-off credits start unticked. Every credit left out is listed under the report." })];
+    if (list.length) kids.push(el("div", { style: "overflow-x:auto" }, [el("table", { className: "bkOdd" }, [
+      el("thead", {}, [el("tr", {}, [el("th", { text: "Count" }), el("th", { text: "Date · Description" }), el("th", { className: "n", text: "Amount" })])]),
+      el("tbody", {}, list.map(function (t) {
+        var cb = el("input", { type: "checkbox", checked: !!t.use, on: ["change", function () { t.use = cb.checked; r.sum = summary(counted(r.tx)); render(); }] });
+        var note = t.use ? (t.ex ? "Counted (app said: " + t.ex + ")" : "") : (t.ex ? "Left out — " + t.ex : "Left out by staff");
+        return el("tr", { className: t.use ? "" : "off" }, [el("td", { className: "cb" }, [cb]),
+          el("td", {}, [el("div", { className: "d", text: dstr(t) }), el("div", { text: t.text }), note ? el("div", { className: "why", text: note }) : null]),
+          el("td", { className: "n", text: money(t.amt) })]);
       }))])]));
+    else kids.push(el("p", { className: "bkNote", style: "color:#1c5e3a;font-weight:700", text: "✅ Every credit is counted. To leave one out, open the list below." }));
+    kids.push(el("button", { type: "button", className: "bkBtn sec", style: "margin-top:10px",
+      text: all ? "▾ Show only the left-out credits" : "▸ Choose credits one by one (all " + crs.length + ")",
+      on: ["click", function () { state.allCr = !all; render(); }] }));
     return el("div", { className: "bkCard" }, kids);
   }
   function reportCard(r) {
