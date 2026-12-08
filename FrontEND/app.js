@@ -4512,6 +4512,24 @@ async function vcCrApply(d) {
   if (d.model) runVehicleCheck();
 }
 
+/* the first page of a PDF as a JPEG picture (pdf.js, loaded the first time it is needed); "" when it cannot be made */
+var vcPdfJs = null;
+function vcPdfPageImage(file) {
+  const LIB = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", WK = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  if (!vcPdfJs) vcPdfJs = window.pdfjsLib ? Promise.resolve() : new Promise(function (ok, no) {
+    const sc = document.createElement("script"); sc.src = LIB; sc.onload = ok; sc.onerror = function () { vcPdfJs = null; no(); };
+    document.head.appendChild(sc);
+  });
+  return vcPdfJs.then(function () { return file.arrayBuffer(); }).then(function (buf) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = WK;
+    return window.pdfjsLib.getDocument({ data: buf }).promise;
+  }).then(function (doc) { return doc.getPage(1); }).then(function (pg) {
+    const base = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(3, 1600 / Math.max(base.width, base.height)) });
+    const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height;
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    return pg.render({ canvasContext: g, viewport: vp }).promise.then(function () { return c.toDataURL("image/jpeg", 0.9); });
+  }).catch(function () { return ""; });
+}
 /* a photo full screen (tap ✕, Esc or outside the photo to close) */
 function vcPhotoView(url, title) {
   const ov = document.createElement("div");
@@ -4539,14 +4557,23 @@ function setupCrScan() {
       : html;
     msg.hidden = false; msg.classList.toggle("err", !!err);
     const t = msg.querySelector(".vcCrThumb");
-    if (t) t.addEventListener("click", function () { if (prevPdf) window.open(prevUrl, "_blank"); else vcPhotoView(prevUrl, "CR book"); });
+    if (t) t.addEventListener("click", function () { if (prevPdf) window.open(prevUrl, "_blank"); else vcPhotoView(prevUrl, "CR book"); });   /* prevPdf: only while the page picture is being made */
   };
   btn.addEventListener("click", function () { file.value = ""; file.click(); });
   file.addEventListener("change", function () {
     const f = file.files && file.files[0];
     if (!f) return;
-    if (prevUrl) URL.revokeObjectURL(prevUrl);
+    if (prevUrl && /^blob:/.test(prevUrl)) URL.revokeObjectURL(prevUrl);
     prevUrl = URL.createObjectURL(f); prevPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+    if (prevPdf) {   /* a PDF CR: its first page is shown as a picture */
+      const pdfUrl = prevUrl;
+      vcPdfPageImage(f).then(function (img) {
+        if (prevUrl !== pdfUrl || !img) return;
+        URL.revokeObjectURL(pdfUrl); prevUrl = img; prevPdf = false;
+        const t = msg.querySelector(".vcCrThumb");
+        if (t) t.innerHTML = '<img src="' + img + '" alt="CR preview">';
+      });
+    }
     btn.disabled = true;
     say("📷 Reading the CR book… (about 10 seconds)");
     vcCrPrepare(f)
