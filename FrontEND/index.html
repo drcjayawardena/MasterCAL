@@ -286,7 +286,7 @@
   <div id="vcheckPanel" class="vcPanel" hidden>
     <div class="vcCr">
       <button type="button" id="vcCrBtn" class="vcCrBtn">📷 Scan CR book</button>
-      <span class="vcCrTip">Photo of the CR book page: Make, Model, Grade and YOM are filled in and the prices are checked.</span>
+      <span class="vcCrTip">Photo of the CR book page: Make, Model, Grade, YOM and Country are filled in and the prices are checked.</span>
       <input id="vcCrFile" type="file" accept="image/*,application/pdf" hidden>
       <div id="vcCrMsg" class="vcCrMsg" hidden></div>
     </div>
@@ -297,7 +297,8 @@
       <label><span>Model</span><select id="vcModel" required></select>
         <input id="vcModelOther" type="text" placeholder="Enter model" hidden></label>
       <label><span>Grade</span><select id="vcGrade"></select></label>
-      <label><span>Year</span><select id="vcYear"></select></label>
+      <label><span>Year of manufacture</span><select id="vcYear"></select></label>
+      <label><span>Country</span><select id="vcCountry"></select></label>
       <button type="submit" id="vcGo" class="vcGo">Check</button>
     </form>
     <div id="vcChassis" class="vcChassis" hidden></div>
@@ -308,7 +309,7 @@
 <!-- END .page -->
 
 
-<script src="app.js?v=125"></script>
+<script src="app.js?v=126"></script>
 
 <script>
   /* Register the service worker (PWA install + offline shell). */

@@ -2996,6 +2996,7 @@ function setupVehicleCheck() {
   const makeOther = document.getElementById("vcMakeOther"), modelOther = document.getElementById("vcModelOther");
 
   vcFill(typeSel, VC_VEHICLE_TYPES.map(vcPair), ["", "Select vehicle type"]);
+  vcFill(document.getElementById("vcCountry"), VC_COUNTRIES.map(vcPair), ["", "Any country"]);
   vcFill(makeSel, [], ["", "Select a vehicle type first"]);
   makeSel.disabled = true;
   vcFill(modelSel, [], ["", "Select a make first"]);
@@ -3258,7 +3259,8 @@ function runVehicleCheck() {
   /* phone: ikman.lk only (riyasewana needs the whole page copied, which a phone can't do easily),
      unless the riyasewana helper script is installed: then riyasewana is read automatically on any device */
   const phone = isPhone(), helper = vcRiyaHelper(), riyaOn = true;   /* our server reads riyasewana through Google Translate */
-  vcLastCheck = { model: model, year: year, grade: grade };
+  const country = document.getElementById("vcCountry").value;
+  vcLastCheck = { model: model, year: year, grade: grade, country: country };
   vcRiyaPending = ""; vcRiyaLast = "";
   out.innerHTML = '<p class="vcHint">Checking ikman.lk' + (riyaOn ? ' and riyasewana.com' : '') + '…</p>';
   vcMedian = { ikman: [], riya: [] };
@@ -3272,7 +3274,7 @@ function runVehicleCheck() {
     .then(function (r) {
       if (mySeq !== vcCheckSeq) return;   /* the form was changed while checking */
       vcPmSetAds(r);
-      out.innerHTML = vcCompanyHtml(r.company) + vcPmBoxHtml() + (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
+      out.innerHTML = vcCountryHtml(make, model, year, country) + vcCompanyHtml(r.company) + vcPmBoxHtml() + (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
                       vcSiteHtml(r.ikman, "ikman.lk");
       const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
       vcMedian.ikman = prices(r.ikman);
@@ -4225,11 +4227,32 @@ function vcCrPlain1(w) {
 const vcCrYear = function (s) { const m = /\b(19[5-9]\d|20[0-4]\d)\b/.exec(String(s || "")); return m ? m[1] : ""; };
 
 /* OCR text of a CR book -> { make, model, grade, yom, chassis, engine, how: {...} } */
+/* Country of origin (CR book field "Country of Origin"); the Market tab "Country" list */
+const VC_COUNTRIES = ["Japan", "India", "Thailand", "Indonesia", "Malaysia", "South Korea", "China", "Germany", "United Kingdom",
+  "USA", "Sri Lanka", "Pakistan", "Taiwan", "Italy", "France", "Sweden", "Other"];
+const VC_COUNTRY_WORDS = [[/japan|\bjpn\b/i, "Japan"], [/india|\bind\b/i, "India"], [/thai/i, "Thailand"], [/indonesia/i, "Indonesia"],
+  [/malaysia/i, "Malaysia"], [/korea/i, "South Korea"], [/china|\bprc\b/i, "China"], [/german/i, "Germany"],
+  [/united\s*kingdom|\bu\.?k\.?\b|england|britain/i, "United Kingdom"], [/\busa\b|united\s*states|america/i, "USA"],
+  [/pakistan/i, "Pakistan"], [/taiwan/i, "Taiwan"], [/ital/i, "Italy"], [/france|french/i, "France"], [/sweden/i, "Sweden"],
+  [/sri\s*lanka/i, "Sri Lanka"]];
+function vcCrCountry(s) {
+  s = String(s || "").replace(VC_CR_LOCAL, " ");
+  for (let i = 0; i < VC_COUNTRY_WORDS.length; i++) if (VC_COUNTRY_WORDS[i][0].test(s)) return VC_COUNTRY_WORDS[i][1];
+  return "";
+}
+/* the ads on ikman.lk / riyasewana.com do not say where the vehicle was made: the prices are for every country */
+function vcCountryHtml(make, model, year, country) {
+  return '<p class="vcSel">🚗 <b>' + escapeHtml([make, model, year].filter(Boolean).join(" ")) + '</b>' +
+    (year ? ' · Year of manufacture <b>' + escapeHtml(year) + '</b>' : '') +
+    (country ? ' · Country <b>' + escapeHtml(country) + '</b><br><small>The ad sites do not show the country of manufacture, so the ad prices below are for all countries.</small>' : '') + '</p>';
+}
+
 function vcCrParse(text) {
   const lines = vcCrLines(text), all = lines.join("\n");
   const how = {};
   const wMake = vcCrWindow(lines, /\bmake\b/i), wModel = vcCrWindow(lines, /\bmodel\b/i);
   const wYom = vcCrWindow(lines, /of\s*manufactur(e|er)\b/i);
+  const wCountry = vcCrWindow(lines, /country\s*of\s*(origin|manufactur(e|er))|\bcountry\b/i);
   const wCh = vcCrWindow(lines, /chass?is\s*no\.?|chasis\s*no\.?/i), wEn = vcCrWindow(lines, /engine\s*no\.?/i);
   /* field numbers: only when the label could not be read */
   const f12 = wMake ? "" : vcCrField(lines, 12, /\bmake\b/i);
@@ -4297,7 +4320,8 @@ function vcCrParse(text) {
     if (grade) how.grade = "chassis / engine code";
   }
   const crModel = wModel && model ? vcCrModelText(model, [wModel.same].concat(wModel.next).join(" ")) : "";
-  return { make: make, model: model, grade: grade, yom: yom, crModel: crModel, chassis: chassis ? chassis.full : "", engine: engine ? engine.full : "",
+  const country = wCountry ? vcCrCountry([wCountry.same].concat(wCountry.next).join(" ")) : "";
+  return { make: make, model: model, grade: grade, yom: yom, country: country, crModel: crModel, chassis: chassis ? chassis.full : "", engine: engine ? engine.full : "",
            how: how };
 }
 
@@ -4387,6 +4411,11 @@ async function vcCrApply(d) {
     yearSel.value = d.yom;
     vcCrChange(yearSel);
   }
+  if (d.country) {
+    const cs = document.getElementById("vcCountry");
+    if (!cs.querySelector('option[value="' + d.country + '"]')) { const o = document.createElement("option"); o.value = o.textContent = d.country; cs.appendChild(o); }
+    cs.value = d.country;
+  }
   vcShowChassis();
   if (d.model) runVehicleCheck();
 }
@@ -4411,7 +4440,7 @@ function setupCrScan() {
                  (v && how ? ' <small>(' + escapeHtml(how) + ')</small>' : (!v && none ? ' <small>(' + none + ')</small>' : "")) + '</span>';
         };
         const head = fld("Make", d.make, d.how.make, "not found") + fld("Model", d.model, d.how.model + (d.crModel ? '; CR says "' + d.crModel + '"' : ""), "not found") +
-                     fld("Grade", d.grade, d.how.grade, "not in the CR") + fld("YOM", d.yom, "", "not found") +
+                     fld("Grade", d.grade, d.how.grade, "not in the CR") + fld("YOM", d.yom, "", "not found") + fld("Country", d.country, "", "not found") +
                      (d.chassis ? fld("Chassis", d.chassis) : "") + (d.engine ? fld("Engine", d.engine) : "");
         const raw = '<details><summary>Scanned text</summary><pre>' + escapeHtml(text || "(no text was found)") + '</pre></details>';
         if (!d.make) { say("Could not find the Make in this photo. Take a clearer photo of the page (flat, good light, the whole page), or fill in the form below.<br>" + head + raw, true); return; }
