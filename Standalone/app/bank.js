@@ -384,7 +384,7 @@
     "#bankPanel .bkFiles{font-size:13px;color:#445;margin-top:6px}#bankPanel .bkWarn{font-size:12px;color:#8a5a00;background:#fff8e6;border:1px solid #f1dca6;border-radius:8px;padding:8px 10px;margin-top:10px}" +
     "#bankPanel .bkForm{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px;margin-bottom:12px}" +
     "#bankPanel .bkF{display:flex;flex-direction:column;font-size:12px;color:#445;font-weight:700}" +
-    "#bankPanel .bkF input,#bankPanel .bkF select{margin-top:3px;padding:8px;border:1px solid #c9d1db;border-radius:6px;font-size:14px;min-width:0}#bankPanel .bkF input{text-transform:uppercase}" +
+    "#bankPanel .bkF input,#bankPanel .bkF select{margin-top:3px;height:40px;line-height:normal;padding:0 10px;border:1px solid #c9d1db;border-radius:6px;font-size:14px;min-width:0;box-sizing:border-box;width:100%;color:#223;background:#fff}#bankPanel .bkF select{font-weight:700;color:#1c5e3a;cursor:pointer}#bankPanel .bkF input{text-transform:uppercase}" +
     "#bankPanel .bkF em{font-style:normal;font-weight:600;font-size:11px}#bankPanel .bkF em.got{color:#1c7a3e}#bankPanel .bkF em.miss{color:#b26a00}" +
     "#bankPanel .bkChk ul{list-style:none;margin:8px 0;padding:0}#bankPanel .bkChk li{padding:6px 0;border-bottom:1px solid #eef1f5;font-size:14px}" +
     "#bankPanel .bkChk li.bad{color:#b3261e}#bankPanel .bkChk li.na{color:#667}#bankPanel .bkChk li.fn{font-weight:700;color:#334;border:0;padding-top:10px}" +
@@ -857,7 +857,7 @@
       inputs[key] = e;
       return el("label", { className: "bkF" }, [el("span", {}, [document.createTextNode(label + " "), tag]), e]);
     }
-    var lastSel = el("select", {}, [["", "All months"], ["3", "Last 3"], ["6", "Last 6"], ["12", "Last 12"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
+    var lastSel = el("select", {}, [["", "All months"], ["3", "Last 3 months"], ["6", "Last 6 months"], ["12", "Last 12 months"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
     lastSel.value = state.last || "";
     lastSel.addEventListener("change", function () { state.last = lastSel.value; paint(); });
     var prev = el("div", { className: "bkPrev" }), msg = el("div", { className: "bkMsg" });
@@ -871,7 +871,7 @@
       el("datalist", { id: "bkTypes" }, ["SAVINGS ACC", "CURRENT ACC", "FIXED DEPOSIT"].map(function (v) { return el("option", { value: v }); })),
       el("datalist", { id: "bkBanks" }, BANKS.map(function (b) { return el("option", { value: b[1] }); })),
       el("div", { className: "bkForm" }, [field("name", "Name"), field("bank", "Bank", "bank"), field("branch", "Branch"), field("type", "Acc type", "type"), field("acc", "Acc no"),
-        el("label", { className: "bkF" }, [el("span", { text: "Months" }), lastSel])]),
+        el("label", { className: "bkF" }, [el("span", { text: "Months in the report" }), lastSel])]),
       prev,
       el("div", { className: "bkPick", style: "margin-top:10px" }, [
         el("button", { type: "button", className: "bkBtn", text: "🖼️ Save JPEG", on: ["click", function () { if (MOBILE) showImage(cv, fname(info, "jpg"), note); else jpegBlob(cv).then(function (b) { save(b, fname(info, "jpg")); note("JPEG saved (" + fname(info, "jpg") + ") — see Downloads."); }); }] }),
