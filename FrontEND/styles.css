@@ -687,6 +687,8 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcForm input[hidden]{ display:none; }
 .vcSel{ margin:0 0 10px; font-size:14px; color:var(--text, #223); }
 .vcSel small{ color:var(--muted); }
+.vcCtyTag{ display:inline-block; margin-left:6px; padding:1px 6px; border-radius:6px; background:#e7f5ec; color:#1c5e3a; font-weight:700; font-size:11px; }
+.vcCtyTag.off{ background:#fdecea; color:#b3261e; }
 .vcForm select + input{ margin-top:6px; }
 .vcCombo{ position:relative; }
 .vcCombo > select{ position:absolute; left:0; bottom:0; width:1px !important; height:1px !important; opacity:0; pointer-events:none; }

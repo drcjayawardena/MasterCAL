@@ -3169,6 +3169,46 @@ window.addEventListener("focus", vcClipTry);
    ads weighs more and a few extreme prices do not move it. On a computer, until the riyasewana prices are calculated,
    it says how to include them; on a phone riyasewana is not offered (copying a whole page is not practical there). */
 var vcMedian = { ikman: [], riya: [] };      /* the ad prices of each site */
+
+/* COUNTRY: only models made in more than one country are valued by country (their prices differ).
+   The ad title tells the country ("Alto Japan", "Indian Alto"). The value uses the ads of the chosen country when there
+   are 3 or more; else the ads that name another country are left out and the rest are used. All other models: every ad. */
+const VC_MULTI_COUNTRY = {
+  "Suzuki": { "Alto": ["Japan", "India"], "Wagon R": ["Japan", "India"], "Swift": ["Japan", "India"] },
+  "Toyota": { "KDH": ["Japan", "Malaysia"], "Hiace": ["Japan", "Malaysia"] }
+};
+const VC_AD_COUNTRY = { "Japan": /\bjapan|\bjapanese\b|\bjdm\b/i, "India": /\bindia|\bmaruti\b/i, "Malaysia": /\bmalaysia/i };
+var vcCty = { ikman: null, riya: null };   /* per site: { same, other, none } when the model is valued by country */
+function vcCountryRule() {
+  const c = vcLastCheck || {}, list = ((VC_MULTI_COUNTRY[c.make] || {})[c.model]) || null;
+  return list && c.country && list.indexOf(c.country) >= 0 ? { country: c.country, list: list } : null;
+}
+function vcAdCountry(title, list) {
+  const hit = list.filter(function (k) { return VC_AD_COUNTRY[k] && VC_AD_COUNTRY[k].test(String(title || "")); });
+  return hit.length === 1 ? hit[0] : "";
+}
+/* ads -> the prices that count for the estimate (and the split, for the note) */
+function vcCtyPrices(site, ads) {
+  const all = (ads || []).filter(function (a) { return Number(a.priceValue) > 0; }), rule = vcCountryRule();
+  vcCty[site] = null;
+  if (!rule) return all.map(function (a) { return Number(a.priceValue); });
+  const same = [], other = [], none = [];
+  all.forEach(function (a) { const k = vcAdCountry(a.title, rule.list); (k === rule.country ? same : k ? other : none).push(a); });
+  vcCty[site] = { same: same.length, other: other.length, none: none.length, usedSame: same.length >= 3 };
+  return (same.length >= 3 ? same : same.concat(none)).map(function (a) { return Number(a.priceValue); });
+}
+function vcCtyNote() {
+  const rule = vcCountryRule();
+  if (!rule) return "";
+  const t = { same: 0, other: 0, none: 0, n: 0, usedSame: 0 };
+  ["ikman", "riya"].forEach(function (k) { const x = vcCty[k]; if (!x || !(x.same + x.other + x.none)) return; t.n++; t.same += x.same; t.other += x.other; t.none += x.none; if (x.usedSame) t.usedSame++; });
+  if (!t.n) return "";
+  const C = rule.country, others = rule.list.filter(function (x) { return x !== C; }).join(" / ");
+  return '<span class="vcRange">🌏 ' + escapeHtml(rule.list.join(" and ")) + ' both make this model, so the value is for <b>' + escapeHtml(C) + '</b>: ' +
+    (t.usedSame === t.n ? 'only the ' + t.same + ' ads that say ' + escapeHtml(C) + ' are used'
+                        : t.same + ' ads say ' + escapeHtml(C) + ', ' + t.none + ' do not say the country (used)') +
+    (t.other ? '; ' + t.other + ' ' + escapeHtml(others) + ' ads left out' : '') + '.</span>';
+}
 function vcValuation() {
   const parts = [["ikman.lk", vcMedian.ikman], ["riyasewana.com", vcMedian.riya]]
     .filter(function (p) { return p[1].length; });
@@ -3194,7 +3234,7 @@ function vcShowValuation(out) {
     '<small>' + (v.parts.length > 1 ? 'Median of all ' + v.n + ' ad prices (' + from + '), rounded to the nearest Rs 10,000.'
                                     : 'Median of the ' + v.n + ' ' + v.parts[0][0] + ' ad prices only.') + riyaTip +
     (v.lo ? '<span class="vcRange">Most ads: <b>' + vcRs(v.lo) + ' – ' + vcRs(v.hi) + '</b> (the middle half of the ad prices)</span>' : '') +
-    '</small></div>');
+    vcCtyNote() + '</small></div>');
 }
 
 function vcRs(n) { return n ? "Rs " + Number(n).toLocaleString("en-US") : "-"; }
@@ -3216,7 +3256,7 @@ function vcCompanyHtml(c) {
 var vcCheckSeq = 0;
 function vcClearResults() {
   vcCheckSeq++;
-  vcMedian = { ikman: [], riya: [] };
+  vcMedian = { ikman: [], riya: [] }; vcCty = { ikman: null, riya: null };
   const out = document.getElementById("vcOut");
   if (out) out.innerHTML = '<p class="vcHint">Select the make, model and year, then tap <b>Check</b> to see a price summary of current ads on ikman.lk and riyasewana.com.</p>';
 }
@@ -3260,10 +3300,10 @@ function runVehicleCheck() {
      unless the riyasewana helper script is installed: then riyasewana is read automatically on any device */
   const phone = isPhone(), helper = vcRiyaHelper(), riyaOn = true;   /* our server reads riyasewana through Google Translate */
   const country = document.getElementById("vcCountry").value;
-  vcLastCheck = { model: model, year: year, grade: grade, country: country };
+  vcLastCheck = { make: make, model: model, year: year, grade: grade, country: country };
   vcRiyaPending = ""; vcRiyaLast = "";
   out.innerHTML = '<p class="vcHint">Checking ikman.lk' + (riyaOn ? ' and riyasewana.com' : '') + '…</p>';
-  vcMedian = { ikman: [], riya: [] };
+  vcMedian = { ikman: [], riya: [] }; vcCty = { ikman: null, riya: null };
   /* remember what is on the clipboard now: only a NEWER copy (from riyasewana) is picked up automatically */
   vcClipBase = null;
   if (!phone && !helper) try { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (t) { vcClipBase = t; }, function () {}); } catch (e) {}
@@ -3276,9 +3316,9 @@ function runVehicleCheck() {
       vcPmSetAds(r);
       out.innerHTML = vcCountryHtml(make, model, year, country) + vcCompanyHtml(r.company) + vcPmBoxHtml() + (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
                       vcSiteHtml(r.ikman, "ikman.lk");
-      const prices = function (x) { return (x && !x.blocked && x.ads || []).map(function (a) { return Number(a.priceValue) || 0; }).filter(Boolean); };
-      vcMedian.ikman = prices(r.ikman);
-      vcMedian.riya = riyaOn ? prices(r.riyasewana) : [];
+      const ads = function (x) { return x && !x.blocked && x.ads || []; };
+      vcMedian.ikman = vcCtyPrices("ikman", ads(r.ikman));
+      vcMedian.riya = riyaOn ? vcCtyPrices("riya", ads(r.riyasewana)) : [];
       vcBindPaste(out);
       vcShowValuation(out);
       if (helper && r.riyasewana && r.riyasewana.blocked && r.riyasewana.searchUrl)
@@ -3321,7 +3361,7 @@ function vcBindPaste(root) {
     /* the helper (open-search button, paste box, Calculate) is hidden once the summary is shown;
        it comes back the next time Check is pressed */
     root.querySelectorAll(".vcPreCalc").forEach(function (el) { el.hidden = true; });
-    vcMedian.riya = p.slice();
+    vcMedian.riya = p.slice(); vcCty.riya = null;   /* pasted text: prices only, no titles */
     vcShowValuation(root);
     /* same four boxes, in the same order, as ikman.lk */
     res.innerHTML = '<div class="vcStats">' +
@@ -3332,6 +3372,12 @@ function vcBindPaste(root) {
   });
 }
 
+function vcAdCtyTag(a) {
+  const rule = vcCountryRule();
+  if (!rule) return "";
+  const k = vcAdCountry(a.title, rule.list);
+  return k ? ' <small class="vcCtyTag' + (k === rule.country ? '' : ' off') + '">' + escapeHtml(k) + (k === rule.country ? '' : ' · left out') + '</small>' : '';
+}
 function vcSiteHtml(r, name) {
   r = r || { ads: [] };
   /* riyasewana: always the SAME named tab, so a new check re-uses (and reloads) the tab that is already open */
@@ -3379,7 +3425,7 @@ function vcSiteHtml(r, name) {
       (th ? '<a class="vcThumb" href="' + escapeHtml(a.url) + '" target="_blank" rel="noopener"><img src="' + escapeHtml(th) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>' : '') +
       '<a href="' + escapeHtml(a.url) + '" target="_blank" rel="noopener">' + escapeHtml(a.title) + '</a>' +
       '<span class="vcPrice">' + escapeHtml(a.price || "-") + '</span>' +
-      '<span class="vcMeta">' + escapeHtml([a.details, a.location, a.when].filter(Boolean).join(" · ")) + '</span></li>';
+      '<span class="vcMeta">' + escapeHtml([a.details, a.location, a.when].filter(Boolean).join(" · ")) + vcAdCtyTag(a) + '</span></li>';
   }).join("") + '</ul></details></section>';
   return h;
 }
@@ -3481,7 +3527,7 @@ function vcRiyaAuto(out, url, model, year, grade) {
     const ads = vcRiyaParse(d.text, model, year, grade);
     if (!ads) { fail("riyasewana.com asked this browser for a robot check. Open the riyasewana search below once, then press Check again."); return; }
     box.innerHTML = vcSiteHtml({ searchUrl: url, ads: ads, summary: vcRiyaSummary(ads), why: ads.length ? "" : "read automatically from riyasewana.com" }, "riyasewana.com");
-    vcMedian.riya = ads.map(function (a) { return a.priceValue; });
+    vcMedian.riya = vcCtyPrices("riya", ads);
     vcShowValuation(out);
   }, function (e) { fail(e.message); });
 }
@@ -3558,7 +3604,7 @@ function vcRiyaData(json) {
   box.innerHTML = vcSiteHtml({ searchUrl: url, ads: ads, summary: vcRiyaSummary(ads),
                                why: all.length ? all.length + " ads received, none is a " + (c.model || "match") + (c.year ? " " + c.year : "") : "no ads with prices received" }, "riyasewana.com") +
     (ads.length && left ? '<p class="vcHint">From the one-click button: ' + left + ' of ' + all.length + ' ads left out (other models / years).</p>' : '');
-  vcMedian.riya = ads.map(function (a) { return a.priceValue; });
+  vcMedian.riya = vcCtyPrices("riya", ads);
   vcShowValuation(out);
 }
 
@@ -4259,6 +4305,18 @@ const VC_COUNTRY_WORDS = [[/japan|\bjpn\b/i, "Japan"], [/india|\bind\b/i, "India
   [/united\s*kingdom|\bu\.?k\.?\b|england|britain/i, "United Kingdom"], [/\busa\b|united\s*states|america/i, "USA"],
   [/pakistan/i, "Pakistan"], [/taiwan/i, "Taiwan"], [/ital/i, "Italy"], [/france|french/i, "France"], [/sweden/i, "Sweden"],
   [/sri\s*lanka/i, "Sri Lanka"]];
+/* country from the chassis number: a 17-character VIN starts with the maker's country code (ISO 3779);
+   a Japanese frame number ("HA36S-123456", "KDH201-0012345") means a Japan-made vehicle */
+const VC_VIN_COUNTRY = [[/^J/, "Japan"], [/^M[A-E]/, "India"], [/^M[F-K]/, "Indonesia"], [/^M[L-R]/, "Thailand"], [/^P[L-R]/, "Malaysia"],
+  [/^K[L-R]/, "South Korea"], [/^L/, "China"], [/^W/, "Germany"], [/^S[A-M]/, "United Kingdom"], [/^[145]/, "USA"], [/^R[F-K]/, "Taiwan"]];
+function vcChassisCountry(ch) {
+  const raw = String(ch || "").toUpperCase().trim(), s = raw.replace(/[^A-Z0-9]/g, "");
+  if (/^[A-Z0-9]{2,8}(\s?[-–]\s?|\s)[A-Z]?\d{4,8}$/.test(raw)) return "Japan";
+  if (s.length === 17 && /[A-Z]/.test(s) && /\d{5}$/.test(s)) {
+    for (let i = 0; i < VC_VIN_COUNTRY.length; i++) if (VC_VIN_COUNTRY[i][0].test(s)) return VC_VIN_COUNTRY[i][1];
+  }
+  return "";
+}
 function vcCrCountry(s) {
   s = String(s || "").replace(VC_CR_LOCAL, " ");
   for (let i = 0; i < VC_COUNTRY_WORDS.length; i++) if (VC_COUNTRY_WORDS[i][0].test(s)) return VC_COUNTRY_WORDS[i][1];
@@ -4268,7 +4326,10 @@ function vcCrCountry(s) {
 function vcCountryHtml(make, model, year, country) {
   return '<p class="vcSel">🚗 <b>' + escapeHtml([make, model, year].filter(Boolean).join(" ")) + '</b>' +
     (year ? ' · Year of manufacture <b>' + escapeHtml(year) + '</b>' : '') +
-    (country ? ' · Country <b>' + escapeHtml(country) + '</b><br><small>The ad sites do not show the country of manufacture, so the ad prices below are for all countries.</small>' : '') + '</p>';
+    (country ? ' · Country <b>' + escapeHtml(country) + '</b><br><small>' +
+      (((VC_MULTI_COUNTRY[make] || {})[model] || []).indexOf(country) >= 0
+        ? 'This model is made in more than one country: the market value uses the ads whose title names ' + escapeHtml(country) + ' (see the tags on the ads).'
+        : 'The ad sites do not show the country of manufacture, so the ad prices below are for all countries.') + '</small>' : '') + '</p>';
 }
 
 function vcCrParse(text) {
@@ -4347,7 +4408,11 @@ function vcCrParse(text) {
     if (grade) how.grade = "chassis / engine code";
   }
   const crModel = wModel && model ? vcCrModelText(model, [wModel.same].concat(wModel.next).join(" ")) : "";
-  const country = wCountry ? vcCrCountry([wCountry.same].concat(wCountry.next).join(" ")) : "";
+  const crCountry = wCountry ? vcCrCountry([wCountry.same].concat(wCountry.next).join(" ")) : "";
+  const chCountry = chassis ? vcChassisCountry(chassis.full) : "";
+  const country = crCountry || chCountry;
+  if (crCountry) how.country = "CR: Country of Origin" + (chCountry && chCountry !== crCountry ? " ⚠️ the chassis number says " + chCountry : "");
+  else if (chCountry) how.country = "chassis number";
   return { make: make, model: model, grade: grade, yom: yom, country: country, crModel: crModel, chassis: chassis ? chassis.full : "", engine: engine ? engine.full : "",
            how: how };
 }
@@ -4467,7 +4532,7 @@ function setupCrScan() {
                  (v && how ? ' <small>(' + escapeHtml(how) + ')</small>' : (!v && none ? ' <small>(' + none + ')</small>' : "")) + '</span>';
         };
         const head = fld("Make", d.make, d.how.make, "not found") + fld("Model", d.model, d.how.model + (d.crModel ? '; CR says "' + d.crModel + '"' : ""), "not found") +
-                     fld("Grade", d.grade, d.how.grade, "not in the CR") + fld("YOM", d.yom, "", "not found") + fld("Country", d.country, "", "not found") +
+                     fld("Grade", d.grade, d.how.grade, "not in the CR") + fld("YOM", d.yom, "", "not found") + fld("Country", d.country, d.how.country, "not found") +
                      (d.chassis ? fld("Chassis", d.chassis) : "") + (d.engine ? fld("Engine", d.engine) : "");
         const raw = '<details><summary>Scanned text</summary><pre>' + escapeHtml(text || "(no text was found)") + '</pre></details>';
         if (!d.make) { say("Could not find the Make in this photo. Take a clearer photo of the page (flat, good light, the whole page), or fill in the form below.<br>" + head + raw, true); return; }
