@@ -3246,17 +3246,25 @@ function vcRs(n) { return n ? "Rs " + Number(n).toLocaleString("en-US") : "-"; }
 /* COMPANY VALUATION BY GRADE: the officer grades the vehicle (A–Z); the company valuation is the estimated market value
    times the grade's rate, rounded to the nearest Rs 10,000. Shown apart from the valuation guide row (vcCoBox). */
 const VC_VAL_GRADES = { A: 1.30, B: 1.30, C: 1.17, D: 1.00, Z: 1.00 };
+/* MAXIMUM EXPOSURE: the most the company lends on the vehicle, a share of the company valuation (rounded down to Rs 10,000) */
+const VC_MAX_EXPOSURE = { A: 0.60, B: 0.60, C: 0.60, D: 0.50, Z: 0.50 };
 function vcShowGrade(out) {
   if (!out) return;
   const old = out.querySelector("#vcGradeBox"); if (old) old.remove();
   const v = vcValuation(), mv = out.querySelector("#vcValBox");
   if (!v || !mv) return;
   const sel = document.getElementById("vcValGrade"), g = sel ? sel.value : "", r = VC_VAL_GRADES[g];
-  const pct = r ? Math.round(r * 100) + "%" : "";
+  const pct = r ? Math.round(r * 100) + "%" : "", ex = VC_MAX_EXPOSURE[g], exPct = ex ? Math.round(ex * 100) + "%" : "";
+  const val = r ? Math.round(v.value * r / 10000) * 10000 : 0, down = function (x) { return Math.floor(x / 10000) * 10000; };
+  const co = out.querySelector("#vcCoBox"), guide = co ? Number(co.getAttribute("data-v")) || 0 : 0;
   const html = r
-    ? '<div class="vcCo vcGr" id="vcGradeBox"><div><span>Company valuation · Grade ' + g + ' (' + pct + ')</span><b>' + vcRs(Math.round(v.value * r / 10000) * 10000) + '</b></div>' +
+    ? '<div class="vcCo vcGr" id="vcGradeBox"><div><span>Company valuation · Grade ' + g + ' (' + pct + ')</span><b>' + vcRs(val) + '</b></div>' +
       '<small>Estimated market value ' + vcRs(v.value) + ' × ' + pct + ' (grade ' + g + ').' +
-      (out.querySelector("#vcCoBox") ? ' The valuation guide amount is shown separately above.' : '') + '</small></div>'
+      (co ? ' The valuation guide amount is shown separately above.' : '') + '</small>' +
+      (ex ? '<div class="vcExp"><span>Maximum exposure · Grade ' + g + ' (' + exPct + ')</span><b>' + vcRs(down(val * ex)) + '</b></div>' +
+            '<small>' + exPct + ' of the Grade ' + g + ' company valuation ' + vcRs(val) + '.' +
+            (guide ? ' On the valuation guide amount ' + vcRs(guide) + ': <b>' + vcRs(down(guide * ex)) + '</b>.' : '') + '</small>' : '') +
+      '</div>'
     : '<div class="vcCo vcGr none" id="vcGradeBox"><div><span>Company valuation by grade</span><b>Select the Valuation grade (A–Z) above</b></div></div>';
   mv.insertAdjacentHTML("beforebegin", html);
 }
@@ -3267,7 +3275,7 @@ function vcCompanyHtml(c) {
   const rows = c && !c.error && c.rows || [];
   if (!rows.length) return "";
   const label = function (x) { return escapeHtml([x.make, x.model, x.year, x.reg ? 'reg. ' + x.reg : ''].filter(Boolean).join(' ')); };
-  return '<div class="vcCo" id="vcCoBox"><div><span>Company valuation · valuation guide</span><b>' + vcRs(rows[0].value) + '</b></div>' +
+  return '<div class="vcCo" id="vcCoBox" data-v="' + (Number(rows[0].value) || 0) + '"><div><span>Company valuation · valuation guide</span><b>' + vcRs(rows[0].value) + '</b></div>' +
     (rows.length > 1
       ? '<ul class="vcCoList">' + rows.map(function (x) { return '<li><span>' + label(x) + '</span><b>' + vcRs(x.value) + '</b></li>'; }).join("") + '</ul>'
       : '<small>' + label(rows[0]) + '</small>') + '</div>';

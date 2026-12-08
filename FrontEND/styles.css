@@ -797,6 +797,8 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcCo > small{ display:block; margin-top:4px; color:#4a5a70; }
 .vcCo.vcGr{ background:#f3eefb; border-color:#cbb8ea; }
 .vcCo.vcGr > div b{ color:#5b2a9e; }
+.vcCo .vcExp{ margin-top:10px; padding-top:8px; border-top:1px dashed #cbb8ea; }
+.vcCo.vcGr > .vcExp b{ color:#b3261e; }
 .vcCo.vcGr.none > div b{ font-size:14px; color:#6b5a85; font-weight:600; }
 .vcCoList{ list-style:none; margin:6px 0 0; padding:0; font-size:13px; }
 .vcCoList li{ display:flex; justify-content:space-between; gap:10px; padding:3px 6px; border-bottom:1px solid #d3e0f2; }
