@@ -4118,16 +4118,40 @@ function vcCrCodes(code) {
 }
 
 /* the known make named in a text ("TOYOTA" -> "Toyota"), or "" */
-function vcCrMake(s) {
+/* loose = searching the whole CR text: 2-letter makes ("MG") are skipped there, OCR noise makes them too often */
+function vcCrMake(s, loose) {
   const up = " " + String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ") + " ";
   const aliases = Object.keys(VC_CR_MAKE_ALIASES).sort(function (a, b) { return b.length - a.length; });
   for (let i = 0; i < aliases.length; i++) if (up.indexOf(" " + aliases[i] + " ") >= 0) return VC_CR_MAKE_ALIASES[aliases[i]];
   const makes = Object.keys(VC_MODELS).sort(function (a, b) { return b.length - a.length; });
   for (let i = 0; i < makes.length; i++) {
     const m = makes[i].toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+    if (loose && m.replace(/ /g, "").length < 3) continue;
     if (up.indexOf(" " + m + " ") >= 0) return makes[i];
   }
   return "";
+}
+/* the Make box misread by one letter ("MARUTT", "T0YOTA"): a make (or alias) of 5+ letters at most one letter off */
+function vcCrMakeNear(s) {
+  const words = String(s || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim().split(" ").filter(function (w) { return w.length >= 5; });
+  const names = Object.keys(VC_CR_MAKE_ALIASES).map(function (k) { return [k, VC_CR_MAKE_ALIASES[k]]; })
+    .concat(Object.keys(VC_MODELS).map(function (k) { return [k.toUpperCase().replace(/[^A-Z0-9]/g, ""), k]; }))
+    .filter(function (x) { return x[0].length >= 5 && !/ /.test(x[0]); });
+  for (let i = 0; i < words.length; i++) {
+    const hit = names.filter(function (x) { return vcLev(words[i], x[0]) <= 1; });
+    if (hit.length && hit.every(function (x) { return x[1] === hit[0][1]; })) return hit[0][1];
+  }
+  return "";
+}
+function vcLev(x, y) {
+  const d = [];
+  for (let i = 0; i <= x.length; i++) { d[i] = [i]; for (let j = 1; j <= y.length; j++) d[i][j] = i ? Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)) : j; }
+  return d[x.length][y.length];
+}
+/* the make when the Model box names a model that only one make has ("ALTO" -> Suzuki) */
+function vcCrMakeOfModel(s) {
+  const found = Object.keys(VC_MODELS).filter(function (mk) { const m = vcCrModel(mk, s); return m && m.length >= 3; });
+  return found.length === 1 ? found[0] : "";
 }
 /* the known model of the make named in a text ("TOYOTA AXIO" -> "Axio"), or "" */
 function vcCrModel(make, s) {
@@ -4284,10 +4308,13 @@ function vcCrParse(text) {
   /* Make: under "Make" (a known make), else the make of the chassis code, else any known make in the text */
   let codeHits = chassis ? vcCrCodes(chassis.code) : [];
   const makeTxt = wMake ? wMake.all : f12;
+  const modelTxt0 = wModel ? wModel.all : f14;
   let make = vcCrMake(makeTxt);
   if (make) how.make = "CR: Make";
+  else if ((make = vcCrMakeNear(makeTxt))) how.make = "CR: Make (OCR letter fixed)";
   else if (codeHits.length) { make = codeHits[0].make; how.make = "chassis code " + chassis.code; }
-  else if ((make = vcCrMake(all))) how.make = "CR text";
+  else if ((make = vcCrMakeOfModel(modelTxt0))) how.make = "from the CR model";
+  else if ((make = vcCrMake(all, true))) how.make = "CR text";
   else if ((make = vcCrTitle(wMake ? vcCrPlain(wMake) : (f12.split(" ")[0] || "")))) how.make = "CR: Make (not in our list)";
   if (make) codeHits = codeHits.filter(function (h) { return h.make === make; });
   if (yom && codeHits.length > 1) {
