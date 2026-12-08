@@ -154,9 +154,26 @@
       var prev = tx[tx.length - 1], day = dd.d.d || (prev && prev.m === dd.d.m ? prev.d : 1);
       tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: day, text: words.join(" ").slice(0, 80), amts: amts, nodate: !!dd.none });
     });
+    fixYears(tx);
     var res = solve(tx, cols);
     if (tx.some(function (t) { return t.nodate && !t.viaBal; })) res = solve(tx.filter(function (t) { return !t.nodate || t.viaBal; }), cols);
     return res;
+  }
+  /* a year misread by OCR ("26" read as "76", 2076): a line whose year does not follow the lines around it takes
+     their year (Dec -> Jan of the next year stays as it is) */
+  function fixYears(tx) {
+    var maxY = new Date().getFullYear() + 1;
+    tx.forEach(function (t, i) {
+      var p = tx[i - 1], n = tx[i + 1], ref = p || n;
+      if (!ref) return;
+      var d = t.y - ref.y, fits = d === 0 || (p && d === 1 && p.m === 12 && t.m === 1) || (p && d === -1 && p.m === 1 && t.m === 12) ||
+                                  (!p && d === -1 && t.m === 12 && n.m === 1) || (!p && d === 1 && t.m === 1 && n.m === 12);
+      if (p && n && p.y === n.y && t.y !== p.y) fits = false;
+      if (t.y > maxY) fits = false;
+      if (!fits && ref.y <= maxY) t.y = ref.y;
+      /* the month misread too: the lines before and after are in one month and the day fits between them */
+      if (p && n && p.y === n.y && p.m === n.m && t.y === p.y && t.m !== p.m && t.d >= Math.min(p.d, n.d) && t.d <= Math.max(p.d, n.d)) t.m = p.m;
+    });
   }
   function solve(tx, cols) {
     /* balance = right-most amount when the line has 2 or more (or it sits under the Balance column) */
@@ -661,7 +678,11 @@
     var lo = 1e9, hi = 0;
     r.tx.forEach(function (t) { var k = t.y * 12 + t.m; if (k < lo) lo = k; if (k > hi) hi = k; });
     var out = [];
-    for (var k = hi; k >= lo; k--) { var y = Math.floor((k - 1) / 12), m = k - y * 12; out.push({ y: y, m: m, total: by[k] || 0 }); }
+    var has = {}; r.tx.forEach(function (t) { has[t.y * 12 + t.m] = 1; });
+    for (var k = hi; k >= lo; k--) {
+      if (hi - lo > 36 && !has[k]) continue;   /* a very long gap (a wrong date): only the months that have lines */
+      var y = Math.floor((k - 1) / 12), m = k - y * 12; out.push({ y: y, m: m, total: by[k] || 0 });
+    }
     return last ? out.slice(0, last) : out;
   }
   /* credits that are not real income: reversals (ATM / card / cheque returns) and abnormal one-off amounts */
