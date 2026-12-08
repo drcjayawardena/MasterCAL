@@ -569,16 +569,16 @@
     if (!ex.length) {
       y += 18;
       g.fillStyle = "#f1f7f3"; g.fillRect(x, y, w, 30); g.strokeStyle = "#9cc3ab"; g.strokeRect(x + .5, y + .5, w, 30); g.strokeStyle = "#222";
-      txt("NOT INCLUDED IN THE TOTALS ABOVE: NONE", x + w / 2, y + 15, "center", "#1c5e3a", "bold 14px Arial, sans-serif");
+      txt("NOT INCLUDED IN THE TOTALS ABOVE: NONE — no reversals or abnormal credits were found", x + w / 2, y + 15, "center", "#1c5e3a", "bold 14px Arial, sans-serif");
     }
     if (ex.length) {
       y += 18;
       var sum = 0; ex.forEach(function (t) { sum += t.amt; });
       txt("NOT INCLUDED IN THE TOTALS ABOVE (" + ex.length + ") — Rs " + money(sum), x, y + 13, "left", "#b45309", "bold 15px Arial, sans-serif");
       y += 26;
-      var cx = [x, x + 130, x + w - 180, x + w];
+      var cx = [x, x + 110, x + 430, x + 565, x + w];
       g.fillStyle = "#7f8c99"; g.fillRect(x, y, w, TH);
-      ["DATE", "DESCRIPTION", "AMOUNT"].forEach(function (h, i) { txt(h, (cx[i] + cx[i + 1]) / 2, y + TH / 2, "center", "#fff", "bold 14px Arial, sans-serif"); });
+      ["DATE", "DESCRIPTION", "AMOUNT", "REASON"].forEach(function (h, i) { txt(h, (cx[i] + cx[i + 1]) / 2, y + TH / 2, "center", "#fff", "bold 14px Arial, sans-serif"); });
       g.strokeRect(x + .5, y + .5, w, TH); y += TH;
       ex.forEach(function (t) {
         var f = "14px Arial, sans-serif", d = String(t.text || "").toUpperCase();
@@ -586,9 +586,10 @@
         if (d !== String(t.text || "").toUpperCase()) d = d.replace(/.$/, "…");
         txt(dstr(t), (cx[0] + cx[1]) / 2, y + TR / 2, "center", "#111", f);
         txt(d, cx[1] + 6, y + TR / 2, "left", "#111", f);
-        txt(money(t.amt), cx[3] - 10, y + TR / 2, "right", "#111", f);
+        txt(money(t.amt), cx[3] - 8, y + TR / 2, "right", "#111", f);
+        txt(why(t), (cx[3] + cx[4]) / 2, y + TR / 2, "center", "#b45309", "bold 13px Arial, sans-serif");
         g.strokeRect(x + .5, y + .5, w, TR);
-        for (var k = 1; k < 3; k++) line(cx[k] + .5, y, cx[k] + .5, y + TR);
+        for (var k = 1; k < 4; k++) line(cx[k] + .5, y, cx[k] + .5, y + TR);
         y += TR;
       });
     }
@@ -661,10 +662,10 @@
     [["Name", info.name], ["Bank", info.bank], ["Branch", info.branch], ["Acc type", info.type], ["Acc no", info.acc]].forEach(function (f) { if (f[1]) t.push(f[0] + ": " + String(f[1]).toUpperCase()); });
     t.push("", "Last " + n + " months total: Rs " + money(total), "Last " + n + " months average: Rs " + money(n ? total / n : 0), "");
     rows.forEach(function (r) { t.push(mlabel(r.y, r.m) + "  -  Rs " + money(r.total)); });
-    if (!ex || !ex.length) t.push("", "Not included in the totals: none");
+    if (!ex || !ex.length) t.push("", "Not included in the totals: none (no reversals or abnormal credits were found)");
     else {
       t.push("", "Not included in the totals:");
-      ex.forEach(function (x) { t.push(dstr(x) + "  " + x.text + "  Rs " + money(x.amt)); });
+      ex.forEach(function (x) { t.push(dstr(x) + "  " + x.text + "  Rs " + money(x.amt) + "  (" + why(x) + ")"); });
     }
     return t.join("\n");
   }
