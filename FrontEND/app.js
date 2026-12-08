@@ -3245,9 +3245,25 @@ function vcRs(n) { return n ? "Rs " + Number(n).toLocaleString("en-US") : "-"; }
 
 /* COMPANY VALUATION BY GRADE: the officer grades the vehicle (A–Z); the company valuation is the estimated market value
    times the grade's rate, rounded to the nearest Rs 10,000. Shown apart from the valuation guide row (vcCoBox). */
-const VC_VAL_GRADES = { A: 1.30, B: 1.30, C: 1.17, D: 1.00, Z: 1.00 };
-/* MAXIMUM EXPOSURE: the most the company lends on the vehicle, a share of the company valuation (rounded down to Rs 10,000) */
-const VC_MAX_EXPOSURE = { A: 0.60, B: 0.60, C: 0.60, D: 0.50, Z: 0.50 };
+/* MAXIMUM EXPOSURE: the most the company lends on the vehicle, a share of the company valuation (rounded down to Rs 10,000).
+   The rates are set in the Admin tab ("Valuation grades & exposure"); the server sends them with every Check. */
+var VC_VAL_GRADES = { A: 1.30, B: 1.30, C: 1.17, D: 1.00, Z: 1.00 };
+var VC_MAX_EXPOSURE = { A: 0.60, B: 0.60, C: 0.60, D: 0.50, Z: 0.50 };
+function vcSetValGrades(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  const v = {}, e = {};
+  list.forEach(function (x) { if (x && x.g) { v[x.g] = Number(x.val) / 100; e[x.g] = Number(x.exp) / 100; } });
+  VC_VAL_GRADES = v; VC_MAX_EXPOSURE = e;
+  const sel = document.getElementById("vcValGrade");
+  if (!sel) return;
+  const cur = sel.value, fmt = function (n) { return String(Math.round(n * 10000) / 100); };
+  sel.innerHTML = '<option value="">Select</option>' + Object.keys(v).map(function (g) {
+    return '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + ' · ' + fmt(v[g]) + '% · max ' + fmt(e[g]) + '%</option>';
+  }).join("");
+  sel.value = v[cur] != null ? cur : "";
+  vcShowGrade(document.getElementById("vcOut"));
+}
+window.vcSetValGrades = vcSetValGrades;
 function vcShowGrade(out) {
   if (!out) return;
   const old = out.querySelector("#vcGradeBox"); if (old) old.remove();
@@ -3344,6 +3360,7 @@ function runVehicleCheck() {
     .then(function (r) {
       if (mySeq !== vcCheckSeq) return;   /* the form was changed while checking */
       vcPmSetAds(r);
+      if (r.valGrades) vcSetValGrades(r.valGrades);
       out.innerHTML = vcCountryHtml(make, model, year, country) + vcCompanyHtml(r.company) + vcPmBoxHtml() + (riyaOn ? '<div id="vcRiyaSec">' + vcSiteHtml(r.riyasewana, "riyasewana.com") + '</div>' : '') +
                       vcSiteHtml(r.ikman, "ikman.lk");
       const ads = function (x) { return x && !x.blocked && x.ads || []; };

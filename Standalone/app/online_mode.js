@@ -26,6 +26,7 @@
     "#adminPanel button.ab{padding:6px 12px;border:0;border-radius:6px;font-weight:700;cursor:pointer;margin-right:6px;color:#fff}" +
     "#adminPanel button.ab.ok{background:#1c5e3a}#adminPanel button.ab.no{background:#d8261c}#adminPanel button.ref{background:#fff;border:1px solid #c9d1db;border-radius:8px;padding:8px 12px;cursor:pointer}" +
     "#adminPanel .adMsg{margin:8px 0;font-size:13px;color:#c62828}" +
+    "#adminPanel table.adGrT{min-width:0}#adminPanel .adGrT td,#adminPanel .adGrT th{padding:6px 6px}#adminPanel .adGrT input{width:84px}#adminPanel .adGrT input.adGrG{width:70px;text-transform:uppercase;font-weight:700}" +
     "#adminPanel .adTpl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 10px;padding:8px 10px;border:1px solid #d8dee8;border-radius:8px;background:#f7f9fc;font-size:13px}" +
     "#adminPanel .adTpl.ok{background:#eaf7ef;border-color:#b9e0c7}" +
     "#adminPanel .adTpl .adTplTxt{flex:1 1 220px;color:#334}" +
@@ -41,7 +42,7 @@
     "#adminPanel a.ab.wa{display:inline-block;text-decoration:none;background:#25d366;color:#fff}" +
     "#adminPanel .adQuick button.ab{padding:8px 14px;margin:0}#adminPanel button.ab:disabled{opacity:.6;cursor:default}" +
     /* Users | Rates & Charges switch */
-    "#adminPanel .adView{display:flex;gap:8px;margin-bottom:12px}#adminPanel .adView button{flex:1 1 0;height:42px;border:1px solid #1c5e3a;border-radius:8px;background:#fff;color:#1c5e3a;font-weight:700;font-size:14px;cursor:pointer}" +
+    "#adminPanel .adView{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#adminPanel .adView button{flex:1 1 170px;height:42px;border:1px solid #1c5e3a;border-radius:8px;background:#fff;color:#1c5e3a;font-weight:700;font-size:14px;cursor:pointer}" +
     "#adminPanel .adView button.on{background:#1c5e3a;color:#fff}" +
     "#adminPanel .adPubBar{display:block;width:100%;height:42px;margin-bottom:10px;border:1px solid #1c5e3a;border-radius:8px;background:#fff;color:#1c5e3a;font-weight:700;font-size:14px;cursor:pointer;text-align:left;padding:0 14px}" +
     "#adminPanel .adFold{cursor:pointer}" +
@@ -179,8 +180,11 @@
       el("button", { type: "button", className: view === "users" ? "on" : "", text: "👥 Users " + (view === "users" ? "▾" : "▸"),
                      on: ["click", function () { view = view === "users" ? "" : "users"; render(); }] }),
       el("button", { type: "button", className: view === "rates" ? "on" : "", text: "💰 Rates & Charges " + (view === "rates" ? "▾" : "▸"),
-                     on: ["click", function () { view = view === "rates" ? "" : "rates"; if (view && !rates) loadRates(); render(); }] })]));
+                     on: ["click", function () { view = view === "rates" ? "" : "rates"; if (view && !rates) loadRates(); render(); }] }),
+      el("button", { type: "button", className: view === "grades" ? "on" : "", text: "📐 Valuation grades & exposure " + (view === "grades" ? "▾" : "▸"),
+                     on: ["click", function () { view = view === "grades" ? "" : "grades"; if (view && !vg.list) loadGrades(); render(); }] })]));
     if (view === "rates") { renderRates(); return; }
+    if (view === "grades") { panel.appendChild(gradesBox()); return; }
     if (view !== "users") return;
     var sel = el("select", { on: ["change", function () { filter = this.value; render(); }] },
       ["WAITING", "PENDING", "RESET", "APPROVED", "ADMIN", "BLOCKED", "ALL"].map(function (v) { var o = el("option", { value: v, text: FILTERS[v] }); if (v === filter) o.selected = true; return o; }));
@@ -317,6 +321,51 @@
       }).catch(function () { if (tries < 9) waitPublished(started, tries + 1); });
     }, 10000);
   }
+  /* ---------- Valuation grades & exposure (Market tab) ----------
+     Company valuation = estimated market value × Valuation %; maximum exposure = that valuation × Max exposure %.
+     Server: valGrades (read), adminValGradesSave (save). Every Check sends the saved values to the Market tab. */
+  var vg = { list: null, busy: false, msg: "", ok: false };
+  function loadGrades() {
+    vg.busy = true; vg.msg = "";
+    api("valGrades").then(function (r) { vg = { list: r.map(function (x) { return { g: x.g, val: x.val, exp: x.exp }; }), busy: false, msg: "", ok: false }; render(); })
+      .catch(function (e) { vg.busy = false; vg.msg = e.message || "Could not load the grades."; render(); });
+  }
+  function gradesBox() {
+    var box = el("div", { className: "adPub adGr" });
+    box.appendChild(el("div", { className: "adPubTxt" }, [el("b", { text: "Valuation grades & maximum exposure" }),
+      el("span", { text: "Market tab: Company valuation = estimated market value × Valuation %. Maximum exposure = that company valuation × Max exposure %." })]));
+    if (!vg.list) { box.appendChild(el("div", { className: "adPubMsg" + (vg.busy ? " ok" : ""), text: vg.busy ? "Loading…" : vg.msg })); return box; }
+    var num = function (x, k, max) {
+      return el("input", { type: "number", min: 0, max: max, step: "0.01", value: x[k], inputMode: "decimal",
+                           on: ["input", function () { x[k] = this.value; vg.ok = false; vg.msg = ""; }] });
+    };
+    var body = el("tbody", {}, vg.list.map(function (x, i) {
+      return el("tr", {}, [
+        el("td", {}, [el("input", { type: "text", value: x.g, maxLength: 3, className: "adGrG", on: ["input", function () { x.g = this.value.toUpperCase(); }] })]),
+        el("td", {}, [num(x, "val", 300), el("span", { text: " %" })]),
+        el("td", {}, [num(x, "exp", 100), el("span", { text: " %" })]),
+        el("td", {}, [el("button", { className: "ab no", type: "button", text: "✕", title: "Remove this grade", on: ["click", function () { vg.list.splice(i, 1); vg.ok = false; render(); }] })])]);
+    }));
+    box.appendChild(el("div", { style: "flex-basis:100%;overflow-x:auto" }, [el("table", { className: "adGrT" }, [
+      el("thead", {}, [el("tr", {}, ["Grade", "Valuation %", "Max exposure %", ""].map(function (h) { return el("th", { text: h }); }))]), body])]));
+    box.appendChild(el("div", { className: "adPubBtns" }, [
+      el("button", { className: "ref", type: "button", text: "+ Add grade", on: ["click", function () { vg.list.push({ g: "", val: 100, exp: 50 }); render(); }] }),
+      el("button", { className: "ab ok", type: "button", disabled: vg.busy, text: vg.busy ? "Saving…" : "💾 Save", on: ["click", saveGrades] })]));
+    box.appendChild(el("div", { className: "adPubMsg" + (vg.ok ? " ok" : ""), text: vg.msg }));
+    return box;
+  }
+  function saveGrades() {
+    var list = vg.list.map(function (x) { return { g: String(x.g || "").trim().toUpperCase(), val: Number(x.val), exp: Number(x.exp) }; });
+    if (!window.confirm("Save these valuation grades?\n\n" + list.map(function (x) { return x.g + ": valuation " + x.val + "%, max exposure " + x.exp + "%"; }).join("\n") +
+                        "\n\nAll staff get them at their next Check in the Market tab.")) return;
+    vg.busy = true; vg.msg = ""; render();
+    api("adminValGradesSave", [list]).then(function (r) {
+      vg = { list: r.map(function (x) { return { g: x.g, val: x.val, exp: x.exp }; }), busy: false, ok: true, msg: "Saved ✅ All staff get the new grades at their next Check in the Market tab." };
+      if (window.vcSetValGrades) window.vcSetValGrades(r);
+      render();
+    }).catch(function (e) { vg.busy = false; vg.ok = false; vg.msg = e.message || "Could not save."; render(); });
+  }
+
   /* ---------- Rates & Charges ----------
      Server (adminRates):
        fields:   [{col:"BA", label, t, group:"max"|"cap"|"cat", opts?}]       product table CALCULATOR_TEMPLATE AY:BL

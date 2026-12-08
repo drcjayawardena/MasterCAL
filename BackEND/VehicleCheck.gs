@@ -176,6 +176,7 @@ function checkVehicle_(make, model, year, grade, type, brandKey, modelKey) {
   if (cache) { try { cache.put(ck, JSON.stringify(out), VC_CACHE_SECONDS); } catch (e) {} }
   /* the company's own valuation guide is read fresh every time (not cached with the ads), so a sheet edit shows at once */
   out.company = vcSafe_(function () { return vcValGuide_(make, model, year); });
+  out.valGrades = vcValGrades_();
   return out;
 }
 
@@ -479,4 +480,42 @@ function crScan_(b64, mime) {
       catch (e) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e2) {} }
     }
   }
+}
+
+
+/* =========================================================
+   VALUATION GRADES (Market tab, set in the Admin tab "Valuation grades & exposure")
+   Each grade: val = company valuation as % of the estimated market value, exp = maximum exposure as % of that valuation.
+   Kept in the Script property VC_VAL_GRADES (JSON); the defaults below until an admin saves.
+========================================================= */
+const VC_VAL_GRADES_DEFAULT = [
+  { g: "A", val: 130, exp: 60 }, { g: "B", val: 130, exp: 60 }, { g: "C", val: 117, exp: 60 },
+  { g: "D", val: 100, exp: 50 }, { g: "Z", val: 100, exp: 50 }
+];
+function vcValGradesClean_(list) {
+  if (!Array.isArray(list)) throw new Error("No grades were sent.");
+  const seen = {}, out = [];
+  list.slice(0, 12).forEach(function (x) {
+    const g = String(x && x.g || "").trim().toUpperCase(), val = Number(x && x.val), exp = Number(x && x.exp);
+    if (!/^[A-Z][A-Z0-9+]{0,2}$/.test(g)) throw new Error("Grade \"" + g + "\": use a letter (A–Z).");
+    if (seen[g]) throw new Error("Grade " + g + " is listed twice.");
+    if (!(val >= 10 && val <= 300)) throw new Error("Grade " + g + ": the valuation % must be 10–300.");
+    if (!(exp >= 0 && exp <= 100)) throw new Error("Grade " + g + ": the maximum exposure % must be 0–100.");
+    seen[g] = 1; out.push({ g: g, val: Math.round(val * 100) / 100, exp: Math.round(exp * 100) / 100 });
+  });
+  if (!out.length) throw new Error("Add at least one grade.");
+  return out;
+}
+function vcValGrades_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty("VC_VAL_GRADES");
+    if (raw) return vcValGradesClean_(JSON.parse(raw));
+  } catch (e) {}
+  return VC_VAL_GRADES_DEFAULT;
+}
+function adminValGradesSave_(adminKey, list) {
+  const clean = vcValGradesClean_(list);
+  PropertiesService.getScriptProperties().setProperty("VC_VAL_GRADES", JSON.stringify(clean));
+  PropertiesService.getScriptProperties().setProperty("VC_VAL_GRADES_BY", String(adminKey || "") + " " + new Date().toISOString());
+  return clean;
 }

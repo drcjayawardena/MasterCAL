@@ -65,6 +65,12 @@ function doPost(e) {
       const a = body.args || [];
       return json_({ ok: true, data: action === "adminRates" ? adminRates_() : adminRatesSave_(access.who.key, a[0]) });
     }
+    /* Market tab valuation grades (any approved user reads them; admins change them in the Admin tab) */
+    if (action === "valGrades") return json_({ ok: true, data: vcValGrades_() });
+    if (action === "adminValGradesSave") {
+      if (!isAdmin_(access.who.key)) return json_({ ok: false, error: "Administrators only." });
+      return json_({ ok: true, data: adminValGradesSave_(access.who.key, (body.args || [])[0]) });
+    }
     /* Admin tab "Update app" button = Sheet menu "Publish Standalone app" (same code, runs as the deploying account). */
     if (action === "adminPublish") {
       if (!isAdmin_(access.who.key)) return json_({ ok: false, error: "Administrators only." });
