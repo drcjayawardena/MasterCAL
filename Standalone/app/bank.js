@@ -25,18 +25,68 @@
   var AMT_RE = /^\(?-?(?:Rs\.?|LKR)?\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\)?(CR|DR|Cr|Dr|C|D)?$/;
   function amount(str) {
     var s = String(str).replace(/\s+/g, ""), m = s.match(AMT_RE);
-    if (!m) return null;
-    return { v: Number(m[1].replace(/,/g, "") + "." + m[2]), mark: m[3] ? m[3].charAt(0).toUpperCase() : "" };
+    if (m) return { v: Number(m[1].replace(/,/g, "") + "." + m[2]), mark: m[3] ? m[3].charAt(0).toUpperCase() : "" };
+    /* a photo / scan read by OCR: "47.,400.00CT", "151.400.00Cr", "69,700.00CK", "£0,000.00" (5 read as £) */
+    var t = s.replace(/^\(|\)$/g, ""), mark = "", k;
+    if ((k = t.match(/\d(cr|ck|ct|c|dr|d)\.?$/i))) { mark = k[1].charAt(0).toUpperCase(); t = t.slice(0, t.length - k[0].length + 1); }
+    t = t.replace(/^(rs\.?|lkr)/i, "").replace(/^[£$§]/, "5");
+    if (/^\d/.test(t)) t = t.replace(/[Oo]/g, "0").replace(/(\d)-(\d)/g, "$1.$2");   /* "000.O0", "775-00" */
+    var tail = "";
+    if ((k = t.match(/^(\d[\d.,]*[.,]\d{2})(\d?[^\d.,]{0,2})$/))) { t = k[1]; tail = k[2]; }   /* "775.006", "775.00K" */
+    if ((k = t.match(/^(\d[\d.,]*\d)[.,]$/))) t = k[1] + ".00";   /* "2,899,775." (the cents could not be read) */
+    if (!/^\d[\d.,]*$/.test(t) || !(k = t.match(/^(.*\d)[.,](\d{2})$/))) return null;
+    var g = k[1].replace(/[.,]+/g, ",").split(",");
+    if (g.length < 2 || g[0].length > 3 || g.slice(1).some(function (x) { return x.length !== 3; })) return null;
+    if (/\d/.test(tail) && g.length < 3) return null;   /* a stray digit after the cents only on big (balance-size) numbers */
+    return { v: Number(g.join("") + "." + k[2]), mark: mark, ocr: true };
+  }
+  /* OCR can split one amount into pieces: "2,359," "775.00Cr" / "40," "000.O00" -> one token */
+  function joinAmts(toks) {
+    var out = [];
+    for (var i = 0; i < toks.length; i++) {
+      var t = toks[i], done = false;
+      if (/^\d[\d.,]*$/.test(t.s) && (!amount(t.s) || /[.,]$/.test(t.s))) {
+        for (var j = i + 1; j < Math.min(toks.length, i + 3) && !done; j++) {
+          var nx = toks[j].s;
+          if (!/^[\dOo.,]/.test(nx) || (!/\d[.,]\d/.test(t.s) && j === i + 1 && amount(nx))) break;
+          var s = toks.slice(i, j + 1).map(function (x) { return x.s; }).join("");
+          if (amount(s)) {
+            var last = toks[j];
+            out.push({ s: s, x: t.x, w: (last.x + (last.w || 0)) - t.x, y: t.y, h: t.h });
+            i = j; done = true;
+          }
+        }
+      }
+      if (!done) out.push(t);
+    }
+    return out;
   }
   /* -> {y, m, d} or null.  dmy: true = day first (Sri Lanka), false = month first */
   function date(str, dmy) {
     var s = String(str).trim().replace(/[,]/g, ""), m;
     if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/))) return ok(+m[1], +m[2], +m[3]);
     if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/))) return dmy === false ? ok(yr(m[3]), +m[1], +m[2]) : ok(yr(m[3]), +m[2], +m[1]);
-    if ((m = s.match(/^(\d{1,2})[-\/. ]?([A-Za-z]{3,4})[-\/. ]?(\d{2,4})$/))) return MON[m[2].toLowerCase()] ? ok(yr(m[3]), MON[m[2].toLowerCase()], +m[1]) : null;
-    return null;
+    if ((m = s.match(/^(\d{1,2})[-\/. ]?([A-Za-z]{3,4})[-\/. ]?(\d{2,4})$/)) && MON[m[2].toLowerCase()]) return ok(yr(m[3]), MON[m[2].toLowerCase()], +m[1]);
+    return fuzzy(s);
+    /* "02Jun26" read by OCR from a photo: "023un26", "013ul26", "09Ju126", "010ct26", "OBIay26", "ZBitay26".
+       The month is what matters; a day that cannot be read is 0 (the line above gives it). */
+    function fuzzy(x) {
+      var t = x.replace(/[^A-Za-z0-9]/g, ""), y = t.match(/(20\d{2}|\d{2})$/);
+      if (t.length < 5 || t.length > 10 || !y) return null;
+      var rest = t.slice(0, -y[1].length), mp = rest.slice(2);
+      if (mp.length < 2 || mp.length > 5 || !/[A-Za-z]/.test(mp)) return null;
+      var n = mp.toLowerCase().replace(/3/g, "j").replace(/0/g, "o").replace(/[1i|]/g, "l").replace(/5/g, "s").replace(/8/g, "b");
+      var END = [["un", 6], ["ul", 7], ["ay", 5], ["ct", 10], ["ug", 8], ["ep", 9], ["pt", 9], ["ov", 11], ["ec", 12], ["an", 1], ["eb", 2], ["ar", 3], ["pr", 4]];
+      var mo = 0; END.some(function (e) { if (n.slice(-2) === e[0]) { mo = e[1]; return true; } });
+      if (!mo) return null;
+      var MAP = { O: "0", o: "0", D: "0", Q: "0", I: "1", l: "1", i: "1", Z: "2", z: "2", S: "5", s: "5", B: "8", G: "6", b: "6", g: "9", q: "9" };
+      var dd = rest.slice(0, 2).split("").map(function (c) { return MAP[c] || c; }).join("");
+      var yy = yr(y[1]), day = /^\d\d$/.test(dd) && +dd >= 1 && +dd <= mdays(yy, mo) ? +dd : 0;
+      return yy > 1990 && yy < 2100 ? { y: yy, m: mo, d: day } : null;
+    }
     function yr(y) { y = +y; return y < 100 ? 2000 + y : y; }
-    function ok(y, mo, d) { return y > 1990 && y < 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? { y: y, m: mo, d: d } : null; }
+    function mdays(y, mo) { return new Date(y, mo, 0).getDate(); }
+    function ok(y, mo, d) { return y > 1990 && y < 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= mdays(y, mo) ? { y: y, m: mo, d: d } : null; }
   }
   /* a date may be split into tokens: "12", "Jan", "2026" */
   function dateAt(toks, i, dmy) {
@@ -77,8 +127,13 @@
     var dmy = guessDmy(lines), cols = headerCols(lines), tx = [], lastTx = null;
     lines.forEach(function (toks) {
       if (!toks.length) return;
+      toks = joinAmts(toks);
       var dd = null, at = -1;
       for (var i = 0; i < Math.min(3, toks.length) && !dd; i++) { dd = dateAt(toks, i, dmy); if (dd) at = i; }
+      /* a line whose date OCR could not read, with an amount and a balance: kept only if the balances confirm it */
+      if (!dd && tx.length && toks.filter(function (t) { return amount(t.s); }).length >= 2) {
+        var pv = tx[tx.length - 1]; dd = { d: { y: pv.y, m: pv.m, d: pv.d }, n: 0, none: true };
+      }
       if (!dd) {
         /* a description that runs on to the next line (no date, no amount) belongs to the line above */
         if (lastTx && !toks.some(function (t) { return amount(t.s); }) && lastTx.text.length < 80)
@@ -91,33 +146,56 @@
       toks.forEach(function (t, k) {
         if (k >= at && k < at + dd.n) return;
         var a = amount(t.s);
-        if (a) amts.push({ v: a.v, mark: a.mark, x: t.x + (t.w || 0) / 2 });
+        if (a) amts.push({ v: a.v, mark: a.mark, x: t.x + (t.w || 0) / 2, dg: String(t.s).replace(/\D/g, "") });
         else if (!date(t.s, dmy) && !(/^(CR|DR)$/i.test(t.s) && amts.length)) words.push(t.s);
         else if (/^(CR|DR)$/i.test(t.s) && amts.length) amts[amts.length - 1].mark = t.s.charAt(0).toUpperCase();
       });
       if (!amts.length) return;
-      tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: dd.d.d, text: words.join(" ").slice(0, 80), amts: amts });
+      var prev = tx[tx.length - 1], day = dd.d.d || (prev && prev.m === dd.d.m ? prev.d : 1);
+      tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: day, text: words.join(" ").slice(0, 80), amts: amts, nodate: !!dd.none });
     });
+    var res = solve(tx, cols);
+    if (tx.some(function (t) { return t.nodate && !t.viaBal; })) res = solve(tx.filter(function (t) { return !t.nodate || t.viaBal; }), cols);
+    return res;
+  }
+  function solve(tx, cols) {
     /* balance = right-most amount when the line has 2 or more (or it sits under the Balance column) */
     tx.forEach(function (t) {
       var last = t.amts[t.amts.length - 1];
       var isBal = t.amts.length >= 2 || (cols && cols.bal != null && near(last.x, cols) === "bal");
-      t.bal = isBal ? last.v : null;
+      t.bal = isBal ? (last.mark === "D" ? -last.v : last.v) : null;   /* "3,235.00Dr" = overdrawn */
       var rest = isBal ? t.amts.slice(0, -1) : t.amts;
       t.cands = rest.filter(function (a) { return a.v > 0; });
+      t.zero = rest.filter(function (a) { return !a.v; });   /* "0,000.00": a digit lost by OCR */
     });
     /* 1) balance arithmetic, oldest-first or newest-first */
     function run(order) {
-      var hits = 0, res = [];
+      var hits = 0, res = [], b = order.map(function (t) { return t.bal; });
+      /* a guessed amount must not go against the Credit / Debit column it is printed in */
+      function side(a, d) { var w = cols && cols.cr != null && cols.dr != null ? near(a.x, cols) : ""; return !(w === "cr" && d < 0 || w === "dr" && d > 0); }
+      function exact(t, d) { return t.cands.filter(function (a) { return Math.abs(a.v - Math.abs(d)) < 0.005; })[0]; }
       for (var i = 0; i < order.length; i++) {
-        var t = order[i], p = i ? order[i - 1] : null, kind = "", amt = null;
-        if (p && p.bal != null && t.bal != null) {
-          var diff = Math.round((t.bal - p.bal) * 100) / 100;
-          var c = t.cands.filter(function (a) { return Math.abs(a.v - Math.abs(diff)) < 0.005; })[0];
-          if (c && diff > 0) { kind = "CR"; amt = c.v; hits++; }
-          else if (c && diff < 0) { kind = "DR"; amt = c.v; hits++; }
+        var t = order[i], pb = i ? b[i - 1] : null, kind = "", amt = null, c = null, diff = 0;
+        if (pb != null && b[i] != null) { diff = Math.round((b[i] - pb) * 100) / 100; c = exact(t, diff); }
+        /* a balance misread (or not read) by OCR: the amount on this line and the next line's balance say what it is */
+        var n = order[i + 1], nb = b[i + 1];
+        if (!c && pb != null && n && nb != null) {
+          var fits = [];
+          t.cands.forEach(function (a) { [1, -1].forEach(function (sg) {
+            var B = Math.round((pb + sg * a.v) * 100) / 100, d2 = Math.round((nb - B) * 100) / 100;
+            /* when a balance was read, the fixed one may differ from it by 2 digits at most */
+            var e = b[i] == null ? 0 : lev(Math.abs(b[i]).toFixed(2), Math.abs(B).toFixed(2));
+            if (d2 && exact(n, d2) && e <= 2 && side(a, sg)) fits.push({ a: a, sg: sg, B: B, e: e });
+          }); });
+          fits.sort(function (x, y) { return x.e - y.e; });
+          if (fits.length && (fits.length === 1 || fits[1].e > fits[0].e)) { b[i] = fits[0].B; c = fits[0].a; diff = fits[0].sg * c.v; }
         }
-        res.push({ kind: kind, amt: amt });
+        /* one amount misread by OCR ("0,000.00" for 50,000.00): the balances say what it is */
+        if (!c && diff && !t.nodate && t.cands.length === 1 && near1(t.cands[0].dg, Math.abs(diff)) && side(t.cands[0], diff)) c = { v: Math.abs(diff) };
+        if (!c && diff && !t.nodate && !t.cands.length && t.zero.length === 1 && near1(t.zero[0].dg, Math.abs(diff))) c = { v: Math.abs(diff) };
+        if (c && diff > 0) { kind = "CR"; amt = c.v; hits++; }
+        else if (c && diff < 0) { kind = "DR"; amt = c.v; hits++; }
+        res.push({ kind: kind, amt: amt, bal: b[i] });
       }
       return { hits: hits, res: res };
     }
@@ -125,8 +203,10 @@
     var useBw = bw.hits > fw.hits, r = useBw ? bw.res.slice().reverse() : fw.res, how = {};
     tx.forEach(function (t, i) {
       var k = r[i].kind, a = r[i].amt;
+      if (r[i].bal != null && r[i].bal !== t.bal) { t.bal = r[i].bal; t.balFixed = true; }
       /* 2) the column under the header "Credit" / "Debit"  3) a CR / DR mark */
-      if (!k && t.cands.length) {
+      t.viaBal = false;
+      if (!k && t.cands.length && !t.nodate) {
         var c = t.cands[0];
         if (cols && (cols.cr != null || cols.dr != null)) { var w = near(c.x, cols); if (w === "cr" || w === "dr") { k = w.toUpperCase(); a = c.v; } }
         if (!k && c.mark) { k = c.mark === "C" ? "CR" : "DR"; a = c.v; }
@@ -135,6 +215,14 @@
       t.kind = k || (t.cands.length ? "" : "BAL"); t.amt = a;   /* BAL = balance only (e.g. "Balance B/F") */
     });
     return { tx: tx, how: Object.keys(how).filter(Boolean), newestFirst: useBw };
+  }
+  function near1(a, b) {   /* the digits read (a) and the amount (b) differ by one digit at most (added, dropped or misread) */
+    return lev(String(a || ""), b.toFixed(2).replace(/\D/g, "")) <= 1;
+  }
+  function lev(x, y) {   /* edit distance between two strings */
+    var m = x.length, n = y.length, d = [], i, j;
+    for (i = 0; i <= m; i++) { d[i] = [i]; for (j = 1; j <= n; j++) d[i][j] = i ? Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)) : j; }
+    return d[m][n];
   }
   function near(x, cols) {
     var best = "", bd = 1e9;
@@ -250,7 +338,31 @@
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) r.readAsArrayBuffer(f); else r.readAsDataURL(f);
     }).then(function (data) {
       if (typeof data !== "string") return pdfLines(data, say, ask);
-      return ocr(data, say, f.name + ": reading (OCR)");
+      return prep(data).then(function (img) { return ocr(img, say, f.name + ": reading (OCR)"); });
+    });
+  }
+  /* A phone photo of a printed statement: enlarge small photos, use the red channel (coloured / striped paper
+     turns white, black and blue print stays dark), then stretch the contrast. */
+  function prep(url) {
+    return new Promise(function (ok) {
+      var im = new Image();
+      im.onload = function () {
+        try {
+          var k = Math.min(3, Math.max(1, 2400 / Math.max(im.width, im.height)));
+          var c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+          var g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height);
+          var d = g.getImageData(0, 0, c.width, c.height), p = d.data, h = new Array(256).fill(0), i, n = p.length / 4;
+          for (i = 0; i < p.length; i += 4) h[p[i]]++;
+          var lo = 0, hi = 255, s = 0;
+          while (lo < 255 && (s += h[lo]) < n * 0.01) lo++;
+          s = 0; while (hi > 0 && (s += h[hi]) < n * 0.05) hi--;
+          if (hi - lo < 40) { lo = 0; hi = 255; }
+          for (i = 0; i < p.length; i += 4) { var v = Math.max(0, Math.min(255, (p[i] - lo) * 255 / (hi - lo))); p[i] = p[i + 1] = p[i + 2] = v; }
+          g.putImageData(d, 0, 0); ok(c);
+        } catch (e) { ok(url); }
+      };
+      im.onerror = function () { ok(url); };
+      im.src = url;
     });
   }
 
@@ -355,6 +467,7 @@
       tx.sort(function (a, b) { return (a.y - b.y) || (a.m - b.m) || (a.d - b.d); });
       state.info = guessInfo(all);
       flagOdd(tx);
+      window.__mcBank.lines = all;   /* for tests */
       state.res = { checks: checks, tx: tx, sum: summary(counted(tx)), how: Object.keys(how), unknown: tx.filter(function (t) { return !t.kind; }).length };
       state.busy = false;
       state.msg = tx.length ? "" : "No transactions were found. Is this a bank statement? A clearer scan or the PDF from online banking works best.";
@@ -539,6 +652,9 @@
       t.ex = "";
       if (t.kind !== "CR") return;
       if (REV.test(t.text)) { t.ex = CARD.test(t.text) ? "ATM / card reversal" : "Reversal / return"; return; }
+      /* a deposit (e.g. a cheque) taken back: the same amount debited as "REVERSED" within 3 days */
+      for (var q = i + 1; q < tx.length && dayNo(tx[q]) - dayNo(t) <= 3; q++)
+        if (tx[q].kind === "DR" && !used[q] && REV.test(tx[q].text) && Math.abs(tx[q].amt - t.amt) < 0.005) { used[q] = 1; t.ex = "Deposit reversed"; return; }
       /* the same amount taken out (ATM / card) within 3 days before, and given back */
       for (var j = i - 1; j >= 0; j--) {
         var d = tx[j], gap = dayNo(t) - dayNo(d);
