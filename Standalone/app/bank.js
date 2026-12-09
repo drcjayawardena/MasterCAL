@@ -154,7 +154,7 @@
     var dmy = guessDmy(lines), cols = headerCols(lines), tx = [], lastTx = null;
     lines.forEach(function (toks) {
       if (!toks.length) return;
-      var pg = toks.pg, pgy = toks.pgy;
+      var pg = toks.pg, pgy = toks.pgy, pgn = toks.pgn;
       toks = joinAmts(toks);
       var dd = null, at = -1;
       for (var i = 0; i < Math.min(3, toks.length) && !dd; i++) { dd = dateAt(toks, i, dmy); if (dd) at = i; }
@@ -180,7 +180,7 @@
       });
       if (!amts.length) return;
       var prev = tx[tx.length - 1], day = dd.d.d || (prev && prev.m === dd.d.m ? prev.d : 1);
-      tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: day, text: words.join(" ").slice(0, 80), amts: amts, nodate: !!dd.none, pg: pg, pgy: pgy });
+      tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: day, text: words.join(" ").slice(0, 80), amts: amts, nodate: !!dd.none, pg: pg, pgy: pgy, pgn: pgn });
     });
     fixYears(tx);
     var res = solve(tx, cols);
@@ -582,6 +582,12 @@
     "#bankPanel .bkThumb img{width:100%;height:170px;object-fit:cover;object-position:top;background:#fff;border-radius:4px}" +
     "#bankPanel .bkThumb span{font-size:11px;color:#445;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
     ".bkOvBar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}" +
+    "#bankPanel table.bkSt{table-layout:auto}#bankPanel .bkSt td.dsc{word-break:break-word}#bankPanel .bkSt .dt{font-size:11px;color:#667;white-space:nowrap}#bankPanel .bkSt .c{font-size:11px;color:#667}" +
+    "#bankPanel .bkSt th,#bankPanel .bkSt td{padding:7px 3px;font-size:11.5px;vertical-align:top}#bankPanel .bkSt th{font-size:10px}#bankPanel .bkSt td:first-child,#bankPanel .bkSt th:first-child{padding-left:6px}#bankPanel .bkSt td:last-child,#bankPanel .bkSt th:last-child{padding-right:6px}#bankPanel .bkSt td.n,#bankPanel .bkSt th.n{white-space:nowrap}" +
+    "@media(min-width:600px){#bankPanel .bkSt th,#bankPanel .bkSt td{padding:8px 10px;font-size:13px}}" +
+    "#bankPanel .bkSt tr.inf td{background:#fff4e5;color:#8a4b00}#bankPanel .bkSt tr.rev td{background:#fdecea;color:#b3261e}" +
+    "#bankPanel .bkSt tr.brk td{background:#eef1f5;color:#556;font-style:italic;text-align:center;font-size:12px}" +
+    "#bankPanel .bkSt .why{font-size:11px;font-weight:700;margin-top:2px}#bankPanel .bkSt tfoot td{font-weight:700}" +
     "#bankPanel .bkPrev img{width:100%;max-width:760px;display:block;border:1px solid #e3e7ec;border-radius:6px}";
   document.head.appendChild(css);
 
@@ -613,6 +619,11 @@
       keys.forEach(function (k) { seen[k] = 1; });
       if (tx.length) {
         pg.first = dayNo(tx[0]); pg.last = dayNo(tx[tx.length - 1]); if (pg.first > pg.last) newest++; else if (pg.first < pg.last) oldest++;
+        pg.mid = median(tx.map(dayNo));   /* one misread date does not move the page */
+        /* the page's opening and closing balance, to join it to the page before / after it */
+        var bl = tx.filter(function (t) { return t.bal != null; }), f0 = bl[0];
+        if (f0 && (f0.kind === "BAL" || ((f0.kind === "CR" || f0.kind === "DR") && f0.amt != null))) pg.open = r2(f0.bal - sgn(f0));
+        if (bl.length) pg.close = bl[bl.length - 1].bal;
         var cy = {}; tx.forEach(function (t) { cy[t.y] = (cy[t.y] || 0) + 1; });
         pg.y = +Object.keys(cy).sort(function (a, b) { return cy[b] - cy[a]; })[0];
       }
@@ -628,15 +639,31 @@
         var b = byName[i + 1], pv = byName[i - 1];
         if (!b || !(a.y > b.y) || a.first <= b.first) return;
         var sh = Math.round((a.y - b.y) * 365.25);
-        if (a.last - sh <= b.first + 3 && (!pv || pv.last <= a.first - sh + 3)) { a.ny = b.y; a.first -= sh; a.last -= sh; }
+        if (a.last - sh <= b.first + 3 && (!pv || pv.last <= a.first - sh + 3)) { a.ny = b.y; a.first -= sh; a.last -= sh; a.mid -= sh; }
       });
     }
     kept.sort(function (a, b) {
-      var fa = a.first, fb = b.first;
+      var fa = a.mid, fb = b.mid;
       if (fa != null && fb != null && fa !== fb) return desc ? fb - fa : fa - fb;
       return nat(a.name, b.name);
     });
-    var lines = []; kept.forEach(function (pg, k) { pg.lines.forEach(function (l) { l.pg = k + 1; l.pgy = pg.ny; }); lines = lines.concat(pg.lines); });   /* pg: which photo; pgy: its corrected year */
+    /* a page whose opening balance is another page's closing balance comes right after that page */
+    if (!desc && kept.length > 2) {
+      var nextOf = new Map(), hasPrev = new Set();
+      kept.forEach(function (a) {
+        if (a.close == null) return;
+        var bs = kept.filter(function (b) { return b !== a && b.open != null && Math.abs(b.open - a.close) < 0.01; });
+        if (bs.length === 1 && !hasPrev.has(bs[0])) { nextOf.set(a, bs[0]); hasPrev.add(bs[0]); }
+      });
+      var order = [], put = new Set();
+      kept.forEach(function (a) {
+        if (put.has(a) || hasPrev.has(a)) return;
+        for (var c = a; c && !put.has(c); c = nextOf.get(c)) { order.push(c); put.add(c); }
+      });
+      kept.forEach(function (a) { if (!put.has(a)) order.push(a); });
+      kept = order;
+    }
+    var lines = []; kept.forEach(function (pg, k) { pg.lines.forEach(function (l) { l.pg = k + 1; l.pgy = pg.ny; l.pgn = pg.name; }); lines = lines.concat(pg.lines); });   /* pg: which photo; pgy: its corrected year */
     var label = kept.length + " photo pages" + (pages.length > kept.length ? " (" + (pages.length - kept.length) + " repeated page left out)" : "");
     return { all: [lines].concat(rest), names: [label].concat(restNames) };
   }
@@ -660,8 +687,13 @@
       var tx = [], how = {};
       var checks = [];
       all.forEach(function (lines, fi) {
-        var p = parse(lines); tx = tx.concat(p.tx); p.how.forEach(function (h) { how[h] = 1; });
-        checks.push(fileCheck(lines, p, names[fi]));
+        var p = parse(lines); p.how.forEach(function (h) { how[h] = 1; });
+        /* oldest line first; the balances join the lines / pages and fill in what OCR could not read */
+        var rc = reconcile(p.newestFirst ? p.tx.slice().reverse() : p.tx.slice());
+        tx = tx.concat(rc.tx);
+        var c = fileCheck(lines, { tx: rc.tx }, names[fi]);
+        c.segs = rc.segs; c.pages = pageStats(rc.tx);
+        checks.push(c);
       });
       /* the same line in two uploaded files is counted once */
       var seen = {};
@@ -713,6 +745,7 @@
           el("tr", {}, [el("td", { text: "Monthly average" }), el("td"), el("td", { className: "n", text: money(avg) })])])])]),
       r.unknown ? el("div", { className: "bkWarn", text: "⚠️ " + r.unknown + " line(s) could not be marked as credit or debit and are not counted." }) : null]));
     panel.appendChild(checkCard(r));
+    var st = statementCard(r); if (st) panel.appendChild(st);
 
     panel.appendChild(oddCard(r));
     panel.appendChild(reportCard(r));
@@ -814,15 +847,134 @@
     });
     return c;
   }
+  /* the running balance joins the lines (and the photo pages) into periods. A value OCR could not read, or read wrong,
+     is worked out from the balances on both sides of it; where the balances cannot be joined (a page that does not
+     follow the page before it, a long gap) a new period starts and is shown separately. list: oldest line first. */
+  function r2(v) { return Math.round(v * 100) / 100; }
+  function sgn(t) { return t.kind === "CR" ? t.amt : t.kind === "DR" ? -t.amt : 0; }
+  function known(t) { return t.kind === "BAL" || ((t.kind === "CR" || t.kind === "DR") && t.amt != null); }
+  function reconcile(list) {
+    var out = [], prev = null, pend = [], segs = [], seg = null, okTo = -1, fixes = 0, room = Math.max(3, Math.round(list.length * 0.25));
+    function start(t, open) { seg = { n: segs.length + 1, open: r2(open), cr: 0, dr: 0, first: t, last: t, close: null }; segs.push(seg); t.segStart = true; }
+    function put(t) {
+      out.push(t); t.seg = seg ? seg.n : 0;
+      if (!seg) return;
+      if (t.kind === "CR") seg.cr += t.amt; else if (t.kind === "DR") seg.dr += t.amt;
+      if (t.bal != null) { seg.close = t.bal; seg.last = t; seg.nb = (seg.nb || 0) + 1; }
+    }
+    function sum(grp) { var s = 0; grp.forEach(function (x) { if (known(x)) s += sgn(x); }); return r2(s); }
+    function nextGroup(i) {   /* the next line with a balance, and the lines without one before it */
+      for (var j = i + 1; j < list.length; j++) if (list[j].bal != null) return { t: list[j], grp: list.slice(i + 1, j).concat(list[j].kind === "BAL" ? [] : [list[j]]) };
+      return null;
+    }
+    function byNext(i) {   /* the next line's balance agrees with this line's balance and the amounts between */
+      var nx = nextGroup(i);
+      return !!nx && nx.grp.every(known) && Math.abs(r2(list[i].bal + sum(nx.grp)) - nx.t.bal) < 0.01;
+    }
+    list.forEach(function (t, i) {
+      if (t.bal == null) { pend.push(t); return; }
+      var stretch = false;
+      var grp = pend.concat(t.kind === "BAL" ? [] : [t]), ok = false, extra = null;
+      if (prev && i <= okTo) ok = stretch = true;   /* inside a stretch the balances further on already confirmed */
+      else if (prev) {
+        var diff = r2(t.bal - prev.bal), unk = grp.filter(function (x) { return !known(x); }), s = sum(grp), miss = r2(diff - s);
+        var samePage = t.pg === prev.pg, near = dayNo(t) - dayNo(prev) <= 62;
+        ok = !unk.length && Math.abs(miss) < 0.01;
+        /* a line whose amount (or credit / debit side) was not read: the two balances say what it is */
+        /* the balances on both sides can be trusted: the line before joined the one before it, and the next line
+           joins on from this one (a balance misread by OCR would make up an amount that was never there) */
+        var both = !!prev.conf && byNext(i);
+        if (!ok && unk.length === 1 && Math.abs(miss) >= 0.01 && samePage &&
+            (both || unk[0].cands && unk[0].cands.some(function (a) { return lev(a.dg || "", Math.abs(miss).toFixed(2).replace(/\D/g, "")) <= 1; }))) {
+          var u = unk[0]; u.kind = miss > 0 ? "CR" : "DR"; u.amt = Math.abs(miss); u.just = "amount"; ok = true; fixes++;
+        }
+        if (!ok && !unk.length && samePage) {
+          /* one credit / debit read on the wrong side */
+          var flip = grp.filter(function (x) { return Math.abs(r2(s - 2 * sgn(x)) - diff) < 0.01; })[0];
+          if (flip) { flip.kind = flip.kind === "CR" ? "DR" : "CR"; flip.just = "side"; ok = true; fixes++; }
+          /* this line's balance misread: the next line's balance agrees with the amounts */
+          var nx = !ok && nextGroup(i);
+          if (nx && nx.grp.every(known) && Math.abs(r2(prev.bal + s + sum(nx.grp)) - nx.t.bal) < 0.01) { t.bal = r2(prev.bal + s); t.justBal = true; ok = true; fixes++; }
+          /* the balances join up again a few lines on with the amounts as read (balances printed out of order, or misread):
+             nothing is missing, so nothing is added */
+          if (!ok) {
+            var acc = r2(prev.bal + s), seenBal = 0;
+            for (var j = i + 1; j < list.length && seenBal < 4; j++) {
+              var q = list[j]; if (!known(q)) break;
+              if (q.kind !== "BAL") acc = r2(acc + sgn(q));
+              if (q.bal == null) continue;
+              seenBal++;
+              if (Math.abs(acc - q.bal) < 0.01) { ok = stretch = true; okTo = j; break; }
+            }
+          }
+          /* a line OCR did not read at all: its amount is the difference between the balances */
+          if (!ok && near && both && fixes < room) {
+            extra = { y: t.y, m: t.m, d: t.d, text: "Line not readable — worked out from the balances", amts: [], amt: Math.abs(miss), kind: miss > 0 ? "CR" : "DR",
+                      bal: null, inferred: true, pg: t.pg, pgn: t.pgn, viaBal: true };
+            ok = true; fixes++;
+          }
+        }
+      }
+      if (!ok) start(grp[0] || t, t.bal - sum(grp));   /* the first line, or the balances do not join: a new period */
+      t.conf = (ok && !stretch) || byNext(i);   /* this balance can be trusted */
+      pend.forEach(put); if (extra) put(extra); put(t);
+      pend = []; prev = t;
+    });
+    var sg = seg; seg = null; pend.forEach(put); seg = sg;   /* lines after the last balance: not in the check */
+    segs.forEach(function (s) { s.cr = r2(s.cr); s.dr = r2(s.dr); s.ok = s.close != null && Math.abs(s.open + s.cr - s.dr - s.close) < 0.01; });
+    return { tx: out, segs: segs };
+  }
+  /* each photo page on its own: opening + credits − debits = closing, and whether it follows the page before it */
+  function pageStats(tx) {
+    var pages = [], cur = null;
+    tx.forEach(function (t) {
+      if (!t.pg) return;
+      if (!cur || cur.pg !== t.pg) { cur = { pg: t.pg, name: t.pgn || "", cr: 0, dr: 0, run: 0, fixed: 0, open: null, close: null, first: t, last: t }; pages.push(cur); }
+      if (t.kind === "CR") cur.cr += t.amt; else if (t.kind === "DR") cur.dr += t.amt;
+      cur.run += sgn(t);
+      if (t.inferred || t.just || t.justBal) cur.fixed++;
+      if (t.bal != null) {
+        if (cur.open == null) cur.open = r2(t.bal - cur.run);
+        cur.close = t.bal; cur.ccr = r2(cur.cr); cur.cdr = r2(cur.dr); cur.last = t;
+      }
+    });
+    pages.forEach(function (p, i) {
+      p.ok = p.open != null && Math.abs(p.open + p.ccr - p.cdr - p.close) < 0.01;
+      var b = pages[i - 1];
+      p.joins = !b || b.close == null || p.open == null ? null : Math.abs(p.open - b.close) < 0.01;
+      if (b) { p.prevPg = b.pg; p.prevClose = b.close; }
+    });
+    return pages;
+  }
   function checkCard(r) {
     var rows = [], bad = 0, good = 0;
-    function row(ok, t) { if (ok === true) good++; else if (ok === false) bad++; rows.push(el("li", { className: ok === true ? "ok" : ok === false ? "bad" : "na", text: (ok === true ? "✅ " : ok === false ? "⚠️ " : "➖ ") + t })); }
+    function row(ok, t, cls) { if (ok === true) good++; else if (ok === false) bad++; rows.push(el("li", { className: cls || (ok === true ? "ok" : ok === false ? "bad" : "na"), text: (ok === true ? "✅ " : ok === false ? "⚠️ " : "➖ ") + t })); }
+    function sum(o, cr, dr, c) { return "Opening " + money(o) + " + credits " + money(cr) + " − debits " + money(dr) + " = " + money(o + cr - dr) + (Math.abs(o + cr - dr - c) < 0.01 ? " = closing balance ✔" : " — but the closing balance is " + money(c)); }
+    function span(a, b) { return dstr(a) + " to " + dstr(b); }
     r.checks.forEach(function (c) {
       if (r.checks.length > 1 || /photo pages/.test(c.name)) rows.push(el("li", { className: "fn", text: "📎 " + c.name }));
       if (!c.lines) return row(false, "No credit / debit lines were found in this file.");
-      if (c.balOk != null) row(c.balOk, (c.range ? "(" + c.range + ") " : "") + "Opening " + money(c.open) + " + credits " + money(c.bcr) + " − debits " + money(c.bdr) + " = " + money(c.open + c.bcr - c.bdr) +
-        (c.balOk ? " = closing balance ✔" : " — but the closing balance is " + money(c.close)));
+      if (c.pages && c.pages.length > 1) {
+        /* step 4: each photo page */
+        c.pages.forEach(function (p) {
+          if (p.joins === true) row(null, "Page " + p.pg + " starts with " + money(p.open) + " = the closing balance of page " + p.prevPg + " — the pages join 🔗", "na");
+          else if (p.joins === false) row(null, "Page " + p.pg + " starts with " + money(p.open) + ", page " + p.prevPg + " ends with " + money(p.prevClose) + " — they do not join, so page " + p.pg + " starts a separate period", "na");
+          if (p.close == null) return row(null, "Page " + p.pg + (p.name ? " (" + p.name + ")" : "") + ": no balance could be read on this page.");
+          row(p.ok, "Page " + p.pg + (p.name ? " (" + p.name + ")" : "") + ", " + span(p.first, p.last) + ": " + sum(p.open, p.ccr, p.cdr, p.close) +
+            (p.fixed ? " · " + p.fixed + " value" + (p.fixed === 1 ? "" : "s") + " worked out from the balances" : ""));
+        });
+      } else if (c.balOk != null) row(c.balOk, (c.range ? "(" + c.range + ") " : "") + sum(c.open, c.bcr, c.bdr, c.close));
       else row(null, "Opening / closing balance check not possible (no running balance).");
+      /* step 3: the periods the balances join into */
+      /* a "period" of one balance only is a balance OCR misread: counted, not listed */
+      var all = (c.segs || []).filter(function (s) { return s.close != null; }), segs = all.filter(function (s) { return s.nb > 1; }), lone = all.length - segs.length;
+      if (all.length > 1 && c.pages && c.pages.length > 1) {   /* photo pages only: a PDF goes straight to step 5 (owner) */
+        rows.push(el("li", { className: "fn", text: "The balances join into " + segs.length + " separate period" + (segs.length === 1 ? "" : "s") + ":" }));
+        segs.forEach(function (s, k) { row(s.ok, "Period " + (k + 1) + ", " + span(s.first, s.last) + ": " + sum(s.open, s.cr, s.dr, s.close)); });
+        if (lone) row(null, lone + " balance" + (lone === 1 ? "" : "s") + " did not join the lines next to " + (lone === 1 ? "it" : "them") + " (probably not read correctly) — please check against the photo.");
+      }
+      var fx = r.tx.filter(function (t) { return t.inferred || t.just || t.justBal; }).length;
+      if (fx && c === r.checks[r.checks.length - 1]) rows.push(el("li", { className: "na", text: "⚙️ " + fx + " value" + (fx === 1 ? "" : "s") + " could not be read and " + (fx === 1 ? "was" : "were") + " worked out from the balances before and after them (orange in the statement below)." }));
     });
     var head = bad ? "⚠️ Please check — the balances do not add up" : good ? "✅ The figures add up" : "➖ Could not check automatically";
     var open = !!state.chkOpen;
@@ -959,25 +1111,33 @@
   }
   function b64bytes(d) { var s = atob(d.split(",")[1]), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
   /* a one-page A4 PDF holding the JPEG */
-  function pdfFrom(canvas) {
-    var jpg = b64bytes(canvas.toDataURL("image/jpeg", 0.92));
-    var pw = 595.28, ph = 841.89, m = 36, iw = pw - 2 * m, ih = iw * canvas.height / canvas.width;
-    if (ih > ph - 2 * m) { ih = ph - 2 * m; iw = ih * canvas.width / canvas.height; }
-    var draw = "q " + iw.toFixed(2) + " 0 0 " + ih.toFixed(2) + " " + m + " " + (ph - m - ih).toFixed(2) + " cm /Im0 Do Q";
+  /* A4 PDF, one JPEG per page (one canvas or a list of canvases) */
+  function pdfFrom(canvases) {
+    if (!Array.isArray(canvases)) canvases = [canvases];
+    var pw = 595.28, ph = 841.89, m = 36, n = canvases.length;
     var parts = [], len = 0, offs = [];
     function add(x) { if (typeof x === "string") { var a = new Uint8Array(x.length); for (var i = 0; i < x.length; i++) a[i] = x.charCodeAt(i); x = a; } parts.push(x); len += x.length; }
+    function obj(k, body) { offs[k - 1] = len; add(k + " 0 obj\n" + body + "\nendobj\n"); }
     add("%PDF-1.4\n");
-    var objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pw + " " + ph + "] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
-      "<< /Length " + draw.length + " >>\nstream\n" + draw + "\nendstream"];
-    objs.forEach(function (o, i) { offs.push(len); add((i + 1) + " 0 obj\n" + o + "\nendobj\n"); });
-    offs.push(len);
-    add("5 0 obj\n<< /Type /XObject /Subtype /Image /Width " + canvas.width + " /Height " + canvas.height +
-        " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n");
-    add(jpg); add("\nendstream\nendobj\n");
-    var xref = len, x = "xref\n0 6\n0000000000 65535 f \n";
+    /* objects: 1 catalog, 2 pages, then per page: page, contents, image */
+    var kids = canvases.map(function (c, i) { return (3 + i * 3) + " 0 R"; }).join(" ");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, "<< /Type /Pages /Kids [" + kids + "] /Count " + n + " >>");
+    canvases.forEach(function (canvas, i) {
+      var po = 3 + i * 3, jpg = b64bytes(canvas.toDataURL("image/jpeg", 0.92));
+      var iw = pw - 2 * m, ih = iw * canvas.height / canvas.width;
+      if (ih > ph - 2 * m) { ih = ph - 2 * m; iw = ih * canvas.width / canvas.height; }
+      var draw = "q " + iw.toFixed(2) + " 0 0 " + ih.toFixed(2) + " " + m + " " + (ph - m - ih).toFixed(2) + " cm /Im0 Do Q";
+      obj(po, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + pw + " " + ph + "] /Resources << /XObject << /Im0 " + (po + 2) + " 0 R >> >> /Contents " + (po + 1) + " 0 R >>");
+      obj(po + 1, "<< /Length " + draw.length + " >>\nstream\n" + draw + "\nendstream");
+      offs[po + 1] = len;
+      add((po + 2) + " 0 obj\n<< /Type /XObject /Subtype /Image /Width " + canvas.width + " /Height " + canvas.height +
+          " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n");
+      add(jpg); add("\nendstream\nendobj\n");
+    });
+    var total = 2 + n * 3, xref = len, x = "xref\n0 " + (total + 1) + "\n0000000000 65535 f \n";
     offs.forEach(function (o) { x += ("000000000" + o).slice(-10) + " 00000 n \n"; });
-    add(x + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
+    add(x + "trailer\n<< /Size " + (total + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
     return new Blob(parts, { type: "application/pdf" });
   }
   function fname(info, ext) {
@@ -1069,7 +1229,8 @@
   }
 
   function oddCard(r) {
-    var list = r.tx.filter(function (t) { return t.kind === "CR" && t.ex; });
+    /* reversals, and credits worked out from the balances (counted, but staff may leave one out) */
+    var list = r.tx.filter(function (t) { return t.kind === "CR" && (t.ex || t.inferred); });
     var out = list.filter(function (t) { return !t.use; });
     var kids = [el("h2", { text: "🚫 Left out of the totals (" + out.length + ")" })];
     if (!list.length) { kids.push(el("p", { className: "bkNote", style: "color:#1c5e3a;font-weight:700", text: "✅ No reversals were found — every credit is counted." })); return el("div", { className: "bkCard" }, kids); }
@@ -1079,10 +1240,149 @@
       el("tbody", {}, list.map(function (t) {
         var cb = el("input", { type: "checkbox", checked: !!t.use, on: ["change", function () { t.use = cb.checked; r.sum = summary(counted(r.tx)); render(); }] });
         return el("tr", { className: t.use ? "" : "off" }, [el("td", { className: "cb" }, [cb]),
-          el("td", {}, [el("div", { className: "d", text: dstr(t) }), el("div", { text: t.text }), el("div", { className: "why", text: (t.use ? "Counted — " : "Left out — ") + t.ex })]),
+          el("td", {}, [el("div", { className: "d", text: dstr(t) }), el("div", { text: t.text }), el("div", { className: "why", text: (t.use ? "Counted — " : "Left out — ") + (t.ex || "not readable, amount worked out from the balances") })]),
           el("td", { className: "n", text: money(t.amt) })]);
       }))])]));
     return el("div", { className: "bkCard" }, kids);
+  }
+  /* steps 6–7: the statement rebuilt for the last 6 months (date order, values worked out from the balances marked),
+     and the credit summary taken from it */
+  function stmtData(r) {
+    var months = monthRows(r, 6).slice().reverse(), keep = {};
+    months.forEach(function (m) { keep[m.y * 12 + m.m] = 1; });
+    var tx = r.tx.filter(function (t) { return keep[t.y * 12 + t.m]; });
+    var sums = months.map(function (m) {
+      var o = { y: m.y, m: m.m, nodata: m.nodata, n: 0, all: 0, out: 0, nOut: 0, total: 0 };
+      tx.forEach(function (t) {
+        if (t.kind !== "CR" || t.y !== m.y || t.m !== m.m) return;
+        o.n++; o.all += t.amt;
+        if (t.use) o.total += t.amt; else { o.out += t.amt; o.nOut++; }
+      });
+      return o;
+    });
+    return { months: months, tx: tx, sums: sums };
+  }
+  function stmtMark(t) {
+    if (t.inferred) return "Not readable — worked out from the balances";
+    if (t.just === "side") return "Credit / debit side worked out from the balances";
+    if (t.just) return "Amount worked out from the balances";
+    if (t.justBal) return "Balance worked out from the amounts";
+    if (t.kind === "CR" && t.ex) return t.use ? "Reversal — counted by staff" : "Reversal — not counted";
+    if (t.kind === "CR" && !t.use) return "Left out by staff";
+    return "";
+  }
+  function stmtCls(t) { return t.kind === "CR" && !t.use ? "rev" : t.inferred || t.just || t.justBal ? "inf" : ""; }
+  function statementCard(r) {
+    var d = stmtData(r), open = !!state.stOpen, info = state.info, msg = el("div", { className: "bkMsg" });
+    if (!d.tx.length) return null;
+    var tot = 0, nd = 0;
+    d.sums.forEach(function (s) { tot += s.total; if (!s.nodata) nd++; });
+    var sumT = el("table", { className: "bkSt" }, [
+      el("thead", {}, [el("tr", {}, [el("th", { text: "Month" }), el("th", { className: "n", text: "Credits" }), el("th", { className: "n", text: "Left out" }), el("th", { className: "n", text: "Total" })])]),
+      el("tbody", {}, d.sums.map(function (s) {
+        return el("tr", {}, s.nodata ? [el("td", { text: mlabel(s.y, s.m), style: "white-space:nowrap" }), el("td", { colSpan: 3, className: "n", text: "No data", style: "color:#888;font-style:italic" })] :
+          [el("td", { text: mlabel(s.y, s.m), style: "white-space:nowrap" }), el("td", { className: "n" }, [el("div", { text: money(s.all) }), el("div", { className: "c", text: s.n + " credit" + (s.n === 1 ? "" : "s") })]),
+           el("td", { className: "n" }, s.nOut ? [el("div", { text: money(s.out) }), el("div", { className: "c", text: s.nOut + " reversal" + (s.nOut === 1 ? "" : "s") })] : [el("div", { text: "—" })]),
+           el("td", { className: "n", style: "font-weight:700", text: money(s.total) })]);
+      })),
+      el("tfoot", {}, [
+        el("tr", {}, [el("td", { text: "Total" }), el("td"), el("td"), el("td", { className: "n", text: money(tot) })]),
+        el("tr", {}, [el("td", { text: nd < d.sums.length ? "Average of " + nd + " month" + (nd === 1 ? "" : "s") + " with data" : "Monthly average" }), el("td"), el("td"), el("td", { className: "n", text: money(nd ? tot / nd : 0) })])])]);
+    var lines = null;
+    if (open) {
+      var trs = [];
+      d.tx.forEach(function (t, i) {
+        if (t.segStart && i && t.pg) trs.push(el("tr", { className: "brk" }, [el("td", { colSpan: 4, text: "— The balance does not join the line above: a separate period starts here —" })]));
+        var mk = stmtMark(t);
+        trs.push(el("tr", { className: stmtCls(t) }, [
+          el("td", { className: "dsc" }, [el("div", { className: "dt", text: dstr(t) }), el("div", { text: t.text || (t.kind === "BAL" ? "Balance" : "") }), mk ? el("div", { className: "why", text: (t.inferred || t.just || t.justBal ? "⚙️ " : "🚫 ") + mk }) : null]),
+          el("td", { className: "n", text: t.kind === "DR" ? money(t.amt) : "" }),
+          el("td", { className: "n", text: t.kind === "CR" ? money(t.amt) : t.kind === "" ? "?" : "" }),
+          el("td", { className: "n", text: t.bal != null ? money(t.bal) : "" })]));
+      });
+      lines = el("div", { style: "overflow-x:auto;margin-top:10px" }, [el("table", { className: "bkSt" }, [
+        el("thead", {}, [el("tr", {}, [el("th", { text: "Date · Description" }), el("th", { className: "n", text: "Debit" }), el("th", { className: "n", text: "Credit" }), el("th", { className: "n", text: "Balance" })])]),
+        el("tbody", {}, trs)])]);
+    }
+    var from = d.months[0], to = d.months[d.months.length - 1];
+    return el("div", { className: "bkCard" }, [
+      el("h2", { text: "📜 Statement — last 6 months (" + mlabel(from.y, from.m) + " to " + mlabel(to.y, to.m) + ")" }),
+      el("p", { className: "bkNote", text: "Rebuilt from the uploaded pages in date order. ⚙️ Orange = could not be read; the value is worked out from the balances before and after it. 🚫 Red = reversal, not counted." }),
+      el("div", { style: "overflow-x:auto" }, [sumT]),
+      el("div", { className: "bkPick", style: "margin-top:10px" }, [
+        el("button", { type: "button", className: "bkBtn sec", text: (open ? "▾ Hide" : "▸ Show") + " the statement lines (" + d.tx.length + ")", on: ["click", function () { state.stOpen = !open; render(); }] }),
+        el("button", { type: "button", className: "bkBtn", text: "📄 Save statement PDF", on: ["click", function () {
+          giveFile(pdfFrom(drawStatement(info, d)), fname(info, "pdf").replace(/^Receipts_/, "Statement_"), function (t) { msg.textContent = t; }, "PDF");
+        }] })]),
+      msg, lines]);
+  }
+  /* the rebuilt statement as A4 pages (canvases) */
+  function drawStatement(info, d) {
+    var W = 760, H = 1075, P = 24, S = 2, TH = 26, TR = 22, pages = [], g = null, y = 0, pn = 0;
+    var cx = [P, P + 92, P + 392, P + 482, P + 572, W - P];
+    function txt(t, x, yy, align, color, font) { g.font = font || "12px Arial, sans-serif"; g.fillStyle = color || "#111"; g.textAlign = align; g.textBaseline = "middle"; g.fillText(t, x, yy); }
+    function fit(t, w, font) { g.font = font || "12px Arial, sans-serif"; t = String(t || ""); if (g.measureText(t).width <= w) return t; while (t.length > 2 && g.measureText(t + "…").width > w) t = t.slice(0, -1); return t + "…"; }
+    function page() {
+      var c = document.createElement("canvas"); c.width = W * S; c.height = H * S;
+      g = c.getContext("2d"); g.scale(S, S); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.strokeStyle = "#999"; g.lineWidth = 1;
+      pages.push(c); pn++; y = P;
+      if (pn === 1) {
+        txt("BANK STATEMENT — LAST 6 MONTHS (REBUILT FROM THE UPLOADED PAGES)", P, y + 10, "left", "#1f4e8c", "bold 16px Arial, sans-serif"); y += 28;
+        [["Name", info.name], ["Bank", info.bank], ["Branch", info.branch], ["Acc type", info.type], ["Acc no", info.acc]].forEach(function (f) {
+          if (!f[1]) return; txt(f[0].toUpperCase() + " :", P, y + 9, "left", "#444", "bold 12px Arial, sans-serif"); txt(String(f[1]).toUpperCase(), P + 90, y + 9, "left"); y += 18;
+        });
+        var a = d.months[0], b = d.months[d.months.length - 1];
+        txt("PERIOD :", P, y + 9, "left", "#444", "bold 12px Arial, sans-serif"); txt(mlabel(a.y, a.m) + " TO " + mlabel(b.y, b.m), P + 90, y + 9, "left"); y += 22;
+        txt("* = could not be read; worked out from the balances before and after it.   R = reversal, not counted in the totals.", P, y + 8, "left", "#8a4b00", "italic 11px Arial, sans-serif"); y += 22;
+      }
+      g.fillStyle = "#1f4e8c"; g.fillRect(P, y, W - 2 * P, TH);
+      ["DATE", "DESCRIPTION", "DEBIT", "CREDIT", "BALANCE"].forEach(function (h, i) { txt(h, (cx[i] + cx[i + 1]) / 2, y + TH / 2, "center", "#fff", "bold 12px Arial, sans-serif"); });
+      y += TH;
+    }
+    function foot() { txt("Page " + pn, W - P, H - 14, "right", "#888", "11px Arial, sans-serif"); }
+    page();
+    d.tx.forEach(function (t, i) {
+      var brk = t.segStart && i && t.pg;
+      if (y + TR * (brk ? 2 : 1) > H - 40) { foot(); page(); }
+      if (brk) { g.fillStyle = "#eef1f5"; g.fillRect(P, y, W - 2 * P, TR); txt("— the balance does not join the line above: a separate period starts here —", W / 2, y + TR / 2, "center", "#556", "italic 11px Arial, sans-serif"); y += TR; }
+      var cl = stmtCls(t);
+      if (cl) { g.fillStyle = cl === "rev" ? "#fdecea" : "#fff4e5"; g.fillRect(P, y, W - 2 * P, TR); }
+      var tag = cl === "rev" ? "R " : cl === "inf" ? "* " : "", col = cl === "rev" ? "#b3261e" : cl === "inf" ? "#8a4b00" : "#111";
+      txt(dstr(t), cx[0] + 4, y + TR / 2, "left", col);
+      txt(fit(tag + (t.text || (t.kind === "BAL" ? "Balance" : "")).toUpperCase(), cx[2] - cx[1] - 8), cx[1] + 4, y + TR / 2, "left", col);
+      if (t.kind === "DR") txt(money(t.amt), cx[3] - 4, y + TR / 2, "right", col);
+      if (t.kind === "CR") txt(money(t.amt), cx[4] - 4, y + TR / 2, "right", col);
+      if (t.bal != null) txt(money(t.bal), cx[5] - 4, y + TR / 2, "right", col);
+      g.beginPath(); g.moveTo(P, y + TR + .5); g.lineTo(W - P, y + TR + .5); g.stroke();
+      y += TR;
+    });
+    /* step 7: the credit summary from these lines */
+    var need = 30 + TH + TR * (d.sums.length + 2);
+    if (y + need > H - 40) { foot(); page(); y = P; g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); }
+    y += 24;
+    txt("TOTAL CREDIT SUMMARY", P, y, "left", "#1f4e8c", "bold 15px Arial, sans-serif"); y += 14;
+    var sx = [P, P + 200, P + 400, P + 560, W - P];
+    g.fillStyle = "#1f4e8c"; g.fillRect(P, y, W - 2 * P, TH);
+    ["MONTH", "CREDITS", "NOT COUNTED", "TOTAL CREDIT"].forEach(function (h, i) { txt(h, (sx[i] + sx[i + 1]) / 2, y + TH / 2, "center", "#fff", "bold 12px Arial, sans-serif"); });
+    y += TH;
+    var tot = 0, nd = 0;
+    d.sums.forEach(function (s) {
+      txt(mlabel(s.y, s.m), sx[0] + 6, y + TR / 2, "left");
+      if (s.nodata) txt("No data", (sx[1] + sx[4]) / 2, y + TR / 2, "center", "#888", "italic 12px Arial, sans-serif");
+      else {
+        tot += s.total; nd++;
+        txt(s.n + " · " + money(s.all), sx[2] - 6, y + TR / 2, "right");
+        txt(s.nOut ? s.nOut + " · " + money(s.out) : "—", sx[3] - 6, y + TR / 2, "right", s.nOut ? "#b3261e" : "#111");
+        txt(money(s.total), sx[4] - 6, y + TR / 2, "right", "#111", "bold 12px Arial, sans-serif");
+      }
+      g.beginPath(); g.moveTo(P, y + TR + .5); g.lineTo(W - P, y + TR + .5); g.stroke(); y += TR;
+    });
+    [["TOTAL", tot], [nd < d.sums.length ? "AVERAGE OF " + nd + " MONTH" + (nd === 1 ? "" : "S") + " WITH DATA" : "MONTHLY AVERAGE", nd ? tot / nd : 0]].forEach(function (b) {
+      g.fillStyle = "#d9d9d9"; g.fillRect(P, y, W - 2 * P, TR);
+      txt(b[0], sx[0] + 6, y + TR / 2, "left", "#e00000", "bold 12px Arial, sans-serif"); txt(money(b[1]), sx[4] - 6, y + TR / 2, "right", "#e00000", "bold 12px Arial, sans-serif"); y += TR;
+    });
+    foot();
+    return pages;
   }
   function reportCard(r) {
     var info = state.info, inputs = {};
