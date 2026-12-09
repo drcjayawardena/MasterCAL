@@ -588,6 +588,8 @@
     "#bankPanel .bkSt tr.inf td{background:#fff4e5;color:#8a4b00}#bankPanel .bkSt tr.rev td{background:#fdecea;color:#b3261e}" +
     "#bankPanel .bkSt tr.brk td{background:#eef1f5;color:#556;font-style:italic;text-align:center;font-size:12px}" +
     "#bankPanel .bkSt .why{font-size:11px;font-weight:700;margin-top:2px}#bankPanel .bkSt tfoot td{font-weight:700}" +
+    "#bankPanel .bkBarW{display:flex;align-items:center;gap:10px;margin:10px 0 4px;max-width:560px}#bankPanel .bkBar{flex:1;height:12px;background:#e3e9e5;border-radius:6px;overflow:hidden}" +
+    "#bankPanel .bkBar i{display:block;height:100%;background:linear-gradient(90deg,#1c5e3a,#2f8f5b);border-radius:6px;transition:width .4s}#bankPanel .bkBarT{font-size:13px;font-weight:700;color:#1c5e3a;white-space:nowrap}" +
     "#bankPanel .bkPrev img{width:100%;max-width:760px;display:block;border:1px solid #e3e7ec;border-radius:6px}";
   document.head.appendChild(css);
 
@@ -598,7 +600,23 @@
     return e;
   }
   function money(v) { return Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  function say(t) { state.msg = t; var m = document.getElementById("bkMsg"); if (m) { m.textContent = t; m.className = "bkMsg"; } }
+  function say(t) {
+    state.msg = t; var m = document.getElementById("bkMsg"); if (m) { m.textContent = t; m.className = "bkMsg"; }
+    var p = /(\d{1,3})\s*%/.exec(t || ""), pg = /page (\d+) of (\d+)/i.exec(t || "");
+    if (p) {
+      var v = Math.min(100, +p[1]);
+      if (pg && +pg[2] > 1) v = ((+pg[1] - 1) + v / 100) / +pg[2] * 100;   /* a scanned PDF: page by page */
+      state.pct = Math.max(state.pct || 0, v);   /* a photo read again (turned sideways) does not move the bar back */
+    }
+    bar();
+  }
+  /* the reading progress bar: all the chosen files together */
+  function barPct() { return state.fn ? Math.min(100, Math.round((state.fi + (state.pct || 0) / 100) / state.fn * 100)) : 0; }
+  function bar() {
+    var i = document.getElementById("bkBarI"), t = document.getElementById("bkBarT"); if (!i) return;
+    var v = barPct(); i.style.width = v + "%";
+    if (t) t.textContent = (state.fn > 1 ? "File " + Math.min(state.fi + 1, state.fn) + " of " + state.fn + " · " : "") + v + "%";
+  }
 
   /* Several photos = the pages of one statement. They are put in page order (by the dates on each page;
      the file name when the dates are the same), a page photographed twice is used once, and the lines are joined,
@@ -670,11 +688,11 @@
   function go(files) {
     if (!files || !files.length || state.busy) return;
     files = Array.prototype.slice.call(files);   /* the file box is emptied right after this call */
-    state.busy = true; state.res = null; state.prev = []; state.files = Array.prototype.map.call(files, function (f) { return f.name; }); state.msg = "Opening…"; render();
+    state.busy = true; state.res = null; state.prev = []; state.fi = 0; state.fn = files.length; state.pct = 0; state.files = Array.prototype.map.call(files, function (f) { return f.name; }); state.msg = "Opening…"; render();
     var all = [], names = state.files.slice();
-    Array.prototype.reduce.call(files, function (pr, f) {
+    Array.prototype.reduce.call(files, function (pr, f, idx) {
       return pr.then(function () {
-        var th = [];
+        var th = []; state.fi = idx; state.pct = 0; bar();
         return readFile(f, say, function (q) { return window.prompt(q); }, th).then(function (lines) {
           all.push(lines);
           th.forEach(function (t) { state.prev.push({ url: t.url, label: f.name + (t.label ? " — " + t.label : "") }); });
@@ -736,7 +754,10 @@
         el("button", { type: "button", className: "bkBtn", disabled: state.busy, text: state.busy ? "Reading…" : "📄 Choose statement", on: ["click", function () { inp.click(); }] }),
         state.res ? el("button", { type: "button", className: "bkBtn sec", text: "Clear", on: ["click", function () { state = { busy: false, msg: "", files: [], res: null, info: {}, last: "6", prev: [] }; render(); }] }) : null]),
       state.files.length ? el("div", { className: "bkFiles", text: "📎 " + state.files.join(", ") }) : null,
+      state.busy ? el("div", { className: "bkBarW" }, [el("div", { className: "bkBar" }, [el("i", { id: "bkBarI", style: "width:" + barPct() + "%" })]),
+        el("span", { id: "bkBarT", className: "bkBarT", text: barPct() + "%" })]) : null,
       el("div", { className: "bkMsg", id: "bkMsg", text: state.msg })]));
+    bar();
     if (state.prev.length && !state.busy) panel.appendChild(previewCard(state.prev));
     var r = state.res; if (!r || !r.tx.length) return;
 
