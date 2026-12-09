@@ -583,7 +583,7 @@
     "#bankPanel .bkThumb span{font-size:11px;color:#445;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
     ".bkAsk{position:fixed;inset:0;z-index:99999;background:rgba(15,26,20,.55);display:flex;align-items:center;justify-content:center;padding:16px}" +
     ".bkAskBox{background:#fff;border-radius:12px;padding:20px;max-width:360px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}" +
-    ".bkAskBox h3{margin:0 0 4px;color:#1c5e3a;font-size:18px}.bkAskE{margin:0 0 14px;color:#667;font-size:13px}.bkAskBox .bkPick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}" +
+    ".bkAskBox h3{margin:0 0 14px;color:#1c5e3a;font-size:18px}.bkAskBox .bkPick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}" +
     ".bkAskBox .bkBtn{display:inline-block;background:#1c5e3a;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-weight:700;font-size:15px;cursor:pointer}" +
     ".bkAskBox .bkBtn.sec{background:#fff;color:#1c5e3a;border:1px solid #1c5e3a}" +
     ".bkOvBar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}" +
@@ -762,12 +762,11 @@
     var ov;
     function pick(v) { state.last = v; ov.remove(); then(); }
     ov = el("div", { className: "bkAsk" }, [el("div", { className: "bkAskBox" }, [
-      el("h3", { text: "මාස කීයක් අවශ්‍යද?" }),
-      el("p", { className: "bkAskE", text: "How many months do you want?" }),
+      el("h3", { text: "How many months do you want?" }),
       el("div", { className: "bkPick" }, [
         el("button", { type: "button", className: "bkBtn", text: "Last 3 months", on: ["click", function () { pick("3"); }] }),
         el("button", { type: "button", className: "bkBtn", text: "Last 6 months", on: ["click", function () { pick("6"); }] })]),
-      el("button", { type: "button", className: "bkBtn sec", style: "margin-top:12px", text: "අවලංගු කරන්න · Cancel", on: ["click", function () { ov.remove(); }] })])]);
+      el("button", { type: "button", className: "bkBtn sec", style: "margin-top:12px", text: "Cancel", on: ["click", function () { ov.remove(); }] })])]);
     document.body.appendChild(ov);
   }
   function render() {

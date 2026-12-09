@@ -4613,9 +4613,9 @@ function setupCrScan() {
     const grades = Object.keys(VC_VAL_GRADES);
     const ov = document.createElement("div");
     ov.className = "vcAsk";
-    ov.innerHTML = '<div class="vcAskBox"><h3>Valuation grade එක තෝරන්න</h3><p class="vcAskE">Choose the valuation grade, then the CR photo</p><div class="vcAskG">' +
+    ov.innerHTML = '<div class="vcAskBox"><h3>Valuation grade?</h3><p class="vcAskE">Choose the grade, then the CR photo.</p><div class="vcAskG">' +
       grades.map(function (g) { return '<button type="button" data-g="' + escapeHtml(g) + '">' + escapeHtml(g) + '</button>'; }).join("") +
-      '</div><button type="button" class="vcAskX">අවලංගු කරන්න · Cancel</button></div>';
+      '</div><button type="button" class="vcAskX">Cancel</button></div>';
     ov.addEventListener("click", function (e) {
       const b = e.target.closest("button");
       if (!b) return;
