@@ -154,7 +154,7 @@
     var dmy = guessDmy(lines), cols = headerCols(lines), tx = [], lastTx = null;
     lines.forEach(function (toks) {
       if (!toks.length) return;
-      var pg = toks.pg;
+      var pg = toks.pg, pgy = toks.pgy;
       toks = joinAmts(toks);
       var dd = null, at = -1;
       for (var i = 0; i < Math.min(3, toks.length) && !dd; i++) { dd = dateAt(toks, i, dmy); if (dd) at = i; }
@@ -180,7 +180,7 @@
       });
       if (!amts.length) return;
       var prev = tx[tx.length - 1], day = dd.d.d || (prev && prev.m === dd.d.m ? prev.d : 1);
-      tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: day, text: words.join(" ").slice(0, 80), amts: amts, nodate: !!dd.none, pg: pg });
+      tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: day, text: words.join(" ").slice(0, 80), amts: amts, nodate: !!dd.none, pg: pg, pgy: pgy });
     });
     fixYears(tx);
     var res = solve(tx, cols);
@@ -198,6 +198,7 @@
     tx.forEach(function (t) {
       var c = t.pg && byPg[t.pg]; if (!c) return;
       var top = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; })[0] | 0;
+      if (t.pgy) { t.y += t.pgy - top; top = t.pgy; }   /* the whole page's year was misread */
       if (t.y !== top && !(t.y === top + 1 && t.m === 1) && !(t.y === top - 1 && t.m === 12)) t.y = top;
     });
     tx.forEach(function (t, i) {
@@ -606,17 +607,32 @@
       var dup = keys.length && keys.filter(function (k) { return seen[k]; }).length >= keys.length * 0.8;
       if (dup) return;
       keys.forEach(function (k) { seen[k] = 1; });
-      if (tx.length) { pg.first = dayNo(tx[0]); pg.last = dayNo(tx[tx.length - 1]); if (pg.first > pg.last) newest++; else if (pg.first < pg.last) oldest++; }
+      if (tx.length) {
+        pg.first = dayNo(tx[0]); pg.last = dayNo(tx[tx.length - 1]); if (pg.first > pg.last) newest++; else if (pg.first < pg.last) oldest++;
+        var cy = {}; tx.forEach(function (t) { cy[t.y] = (cy[t.y] || 0) + 1; });
+        pg.y = +Object.keys(cy).sort(function (a, b) { return cy[b] - cy[a]; })[0];
+      }
       kept.push(pg);
     });
     var desc = newest > oldest;   /* newest-first statements: the newest page first */
     var nat = function (a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true }); };
+    /* passbook photos taken page by page (IMG_6224, IMG_6225 ...): a page whose year makes it come after the next page
+       in that order had its year misread (dot-matrix 3 read as 5 / 6): it takes the next page's year when its dates fit */
+    if (!desc) {
+      var byName = kept.filter(function (pg) { return pg.first != null; }).sort(function (a, b) { return nat(a.name, b.name); });
+      byName.forEach(function (a, i) {
+        var b = byName[i + 1], pv = byName[i - 1];
+        if (!b || !(a.y > b.y) || a.first <= b.first) return;
+        var sh = Math.round((a.y - b.y) * 365.25);
+        if (a.last - sh <= b.first + 3 && (!pv || pv.last <= a.first - sh + 3)) { a.ny = b.y; a.first -= sh; a.last -= sh; }
+      });
+    }
     kept.sort(function (a, b) {
       var fa = a.first, fb = b.first;
       if (fa != null && fb != null && fa !== fb) return desc ? fb - fa : fa - fb;
       return nat(a.name, b.name);
     });
-    var lines = []; kept.forEach(function (pg, k) { pg.lines.forEach(function (l) { l.pg = k + 1; }); lines = lines.concat(pg.lines); });   /* pg: which photo */
+    var lines = []; kept.forEach(function (pg, k) { pg.lines.forEach(function (l) { l.pg = k + 1; l.pgy = pg.ny; }); lines = lines.concat(pg.lines); });   /* pg: which photo; pgy: its corrected year */
     var label = kept.length + " photo pages" + (pages.length > kept.length ? " (" + (pages.length - kept.length) + " repeated page left out)" : "");
     return { all: [lines].concat(rest), names: [label].concat(restNames) };
   }
@@ -829,11 +845,17 @@
       if (run.length >= 3 || (hi - lo > 36 && run.length)) run.forEach(function (q) { gap[q] = 1; });
       run = [];
     }
+    var ym = function (k) { var y = Math.floor((k - 1) / 12); return { y: y, m: k - y * 12 }; };
+    if (last) {
+      /* the last N calendar months; a month not in the uploaded pages says "No data" and is not in the average */
+      for (var q = hi; q > hi - last; q--) { var a = ym(q); out.push({ y: a.y, m: a.m, total: by[q] || 0, nodata: !!(gap[q] || q < lo) }); }
+      return out;
+    }
     for (var k = hi; k >= lo; k--) {
       if (gap[k]) continue;
-      var y = Math.floor((k - 1) / 12), m = k - y * 12; out.push({ y: y, m: m, total: by[k] || 0 });
+      var b = ym(k); out.push({ y: b.y, m: b.m, total: by[k] || 0 });
     }
-    return last ? out.slice(0, last) : out;
+    return out;
   }
   /* credits that are not real income: reversals (ATM / card / cheque returns) and abnormal one-off amounts */
   var REV = /revers|\brev\b|\brvsl\b|\brvs\b|refund|returned|\breturn\b|chargeback|charge back|cancel+ed|\bcancel|unsuccess|failed|\bdispute/i;
@@ -895,8 +917,8 @@
     });
     g.strokeRect(x + .5, y + .5, w, RH * 5); y += RH * 5 + 14;
     var total = 0; rows.forEach(function (r) { total += r.total; });
-    var n = rows.length, avg = n ? total / n : 0;
-    [["LAST " + n + " MONTHS TOTAL -", total], ["LAST " + n + " MONTHS AVERAGE -", avg]].forEach(function (b, i) {
+    var n = rows.length, nd = rows.filter(function (r) { return !r.nodata; }).length, avg = nd ? total / nd : 0;
+    [["LAST " + n + " MONTHS TOTAL -", total], [nd < n ? "AVERAGE OF " + nd + " MONTH" + (nd === 1 ? "" : "S") + " WITH DATA -" : "LAST " + n + " MONTHS AVERAGE -", avg]].forEach(function (b, i) {
       g.fillStyle = "#d9d9d9"; g.fillRect(x, y, w, RH); g.strokeRect(x + .5, y + .5, w, RH);
       txt(b[0], split - 8, y + RH / 2, "right", "#e00000"); txt(money(b[1]), split + (x + w - split) / 2, y + RH / 2, "center", "#e00000");
       y += RH + (i ? 14 : 10);
@@ -908,7 +930,8 @@
     y += TH;
     rows.forEach(function (r) {
       txt(mlabel(r.y, r.m), (x + split) / 2, y + TR / 2, "center");
-      txt(money(r.total), split + (x + w - split) / 2, y + TR / 2, "center", "#111", "16px Arial, sans-serif");
+      if (r.nodata) txt("No data", split + (x + w - split) / 2, y + TR / 2, "center", "#888", "italic 16px Arial, sans-serif");
+      else txt(money(r.total), split + (x + w - split) / 2, y + TR / 2, "center", "#111", "16px Arial, sans-serif");
       g.strokeRect(x + .5, y + .5, w, TR); line(split + .5, y, split + .5, y + TR); y += TR;
     });
     /* credits left out of the totals (also said when there are none) */
@@ -1023,10 +1046,11 @@
   function jpegBlob(c) { return new Promise(function (ok) { c.toBlob(ok, "image/jpeg", 0.92); }); }
   function mailText(info, rows, ex) {
     var total = 0; rows.forEach(function (r) { total += r.total; });
-    var n = rows.length, t = [];
+    var n = rows.length, nd = rows.filter(function (r) { return !r.nodata; }).length, t = [];
     [["Name", info.name], ["Bank", info.bank], ["Branch", info.branch], ["Acc type", info.type], ["Acc no", info.acc]].forEach(function (f) { if (f[1]) t.push(f[0] + ": " + String(f[1]).toUpperCase()); });
-    t.push("", "Last " + n + " months total: Rs " + money(total), "Last " + n + " months average: Rs " + money(n ? total / n : 0), "");
-    rows.forEach(function (r) { t.push(mlabel(r.y, r.m) + "  -  Rs " + money(r.total)); });
+    t.push("", "Last " + n + " months total: Rs " + money(total),
+           (nd < n ? "Average of " + nd + " month" + (nd === 1 ? "" : "s") + " with data" : "Last " + n + " months average") + ": Rs " + money(nd ? total / nd : 0), "");
+    rows.forEach(function (r) { t.push(mlabel(r.y, r.m) + "  -  " + (r.nodata ? "No data" : "Rs " + money(r.total))); });
     if (ex && ex.length) {
       t.push("", "Not included in the totals:");
       ex.forEach(function (x) { t.push(dstr(x) + "  " + x.text + "  Rs " + money(x.amt) + "  (" + why(x) + ")"); });
