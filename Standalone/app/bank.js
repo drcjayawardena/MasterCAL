@@ -821,8 +821,16 @@
     r.tx.forEach(function (t) { var k = t.y * 12 + t.m; if (k < lo) lo = k; if (k > hi) hi = k; });
     var out = [];
     var has = {}; r.tx.forEach(function (t) { has[t.y * 12 + t.m] = 1; });
+    /* 3 or more months in a row with no line at all: not in the uploaded pages (passbook pages years apart, or a
+       wrong date), so they are left out (not counted as 0). One or two quiet months stay as 0.00. */
+    var gap = {}, run = [];
+    for (var g = lo; g <= hi + 1; g++) {
+      if (g <= hi && !has[g]) { run.push(g); continue; }
+      if (run.length >= 3 || (hi - lo > 36 && run.length)) run.forEach(function (q) { gap[q] = 1; });
+      run = [];
+    }
     for (var k = hi; k >= lo; k--) {
-      if (hi - lo > 36 && !has[k]) continue;   /* a very long gap (a wrong date): only the months that have lines */
+      if (gap[k]) continue;
       var y = Math.floor((k - 1) / 12), m = k - y * 12; out.push({ y: y, m: m, total: by[k] || 0 });
     }
     return last ? out.slice(0, last) : out;
