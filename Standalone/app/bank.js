@@ -621,6 +621,7 @@
   /* Several photos = the pages of one statement. They are put in page order (by the dates on each page;
      the file name when the dates are the same), a page photographed twice is used once, and the lines are joined,
      so the running balance runs on from page to page. PDFs stay as they are. */
+  function isPhoto(f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|bmp|gif)$/i.test(f.name); }
   function joinPhotos(files, all, names) {
     var pages = [], rest = [], restNames = [];
     files.forEach(function (f, i) {
@@ -688,14 +689,20 @@
   function go(files) {
     if (!files || !files.length || state.busy) return;
     files = Array.prototype.slice.call(files);   /* the file box is emptied right after this call */
-    state.busy = true; state.res = null; state.prev = []; state.fi = 0; state.fn = files.length; state.pct = 0; state.files = Array.prototype.map.call(files, function (f) { return f.name; }); state.msg = "Opening…"; render();
+    state.busy = true; state.res = null; state.prev = []; state.skip = null; state.fi = 0; state.fn = files.length; state.pct = 0; state.files = Array.prototype.map.call(files, function (f) { return f.name; }); state.msg = "Opening…"; render();
     var all = [], names = state.files.slice();
     Array.prototype.reduce.call(files, function (pr, f, idx) {
       return pr.then(function () {
         var th = []; state.fi = idx; state.pct = 0; bar();
         return readFile(f, say, function (q) { return window.prompt(q); }, th).then(function (lines) {
           all.push(lines);
-          th.forEach(function (t) { state.prev.push({ url: t.url, label: f.name + (t.label ? " — " + t.label : "") }); });
+          /* a photo whose dates and amounts cannot be read (blurred, dark, a shadow, or not a statement page):
+             it is named and the reading stops, so a clearer photo can be taken (owner) */
+          var nAmt = 0; lines.forEach(function (l) { l.forEach(function (tk) { var a = amount(tk.s); if (a && a.v >= 1 && /\d[.,]\d\d$/.test(tk.s)) nAmt++; }); });
+          var bad = isPhoto(f) && !parse(lines.slice()).tx.length && nAmt < 2;
+          th.forEach(function (t) { state.prev.push({ url: t.url, label: (bad ? "⚠️ NOT CLEAR — " : "") + f.name + (t.label ? " — " + t.label : "") }); });
+          if (bad) { var e = new Error("“" + f.name + "” is not clear — the dates and amounts on it could not be read. Reading stopped. " +
+            "Take a clearer photo of this page (flat, good light, no shadow, the whole page in the photo) and choose the files again."); e.unclear = f.name; throw e; }
         });
       });
     }, Promise.resolve()).then(function () {
@@ -737,7 +744,10 @@
       state.msg = tx.length ? "" : "No transactions were found. Is this a bank statement? A clearer scan or the PDF from online banking works best.";
       render();
     }).catch(function (e) {
-      state.busy = false; state.msg = "❌ " + (e && e.message || e); render();
+      state.busy = false; state.msg = "❌ " + (e && e.message || e);
+      /* a photo that is not clear: staff may go on without it (e.g. a last page with only the totals) */
+      if (e && e.unclear) state.skip = { name: e.unclear, files: files.filter(function (f) { return f.name !== e.unclear; }) };
+      render();
       var m = document.getElementById("bkMsg"); if (m) m.className = "bkMsg err";
     });
   }
@@ -756,7 +766,9 @@
       state.files.length ? el("div", { className: "bkFiles", text: "📎 " + state.files.join(", ") }) : null,
       state.busy ? el("div", { className: "bkBarW" }, [el("div", { className: "bkBar" }, [el("i", { id: "bkBarI", style: "width:" + barPct() + "%" })]),
         el("span", { id: "bkBarT", className: "bkBarT", text: barPct() + "%" })]) : null,
-      el("div", { className: "bkMsg", id: "bkMsg", text: state.msg })]));
+      el("div", { className: "bkMsg", id: "bkMsg", text: state.msg }),
+      state.skip && state.skip.files.length && !state.busy ? el("div", { className: "bkPick", style: "margin-top:8px" }, [
+        el("button", { type: "button", className: "bkBtn sec", text: "▶ Continue without “" + state.skip.name + "”", on: ["click", function () { go(state.skip.files); }] })]) : null]));
     bar();
     if (state.prev.length && !state.busy) panel.appendChild(previewCard(state.prev));
     var r = state.res; if (!r || !r.tx.length) return;

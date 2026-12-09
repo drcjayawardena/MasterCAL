@@ -4622,10 +4622,24 @@ function setupCrScan() {
       });
     }
     btn.disabled = true;
-    say("📷 Reading the CR book… (about 10 seconds)");
+    /* a progress circle while the CR is read: the reading is done on the server in one step, so the circle runs on
+       time (about 10 seconds), slows down near the end and goes to 100% when the answer comes */
+    const t0 = Date.now();
+    say('<div class="vcRingW"><div class="vcRing"><svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="19"/>' +
+        '<circle class="fg" cx="22" cy="22" r="19"/></svg><b>0%</b></div><span class="vcRingT">Preparing the photo…</span></div>');
+    const ring = function (done) {
+      const s = (Date.now() - t0) / 1000, v = done ? 100 : Math.min(95, Math.round(95 * (1 - Math.exp(-s / 4.5))));
+      const fg = msg.querySelector(".vcRing .fg"), b = msg.querySelector(".vcRing b"), t = msg.querySelector(".vcRingT");
+      if (fg) fg.style.strokeDashoffset = String(119.38 * (1 - v / 100));
+      if (b) b.textContent = v + "%";
+      if (t) t.textContent = done ? "Done" : s < 2 ? "Preparing the photo…" : s < 9 ? "Reading the CR book (OCR)…" : "Finding Make, Model, YOM…";
+    };
+    const ringT = setInterval(ring, 200);
+    const stop = function () { clearInterval(ringT); ring(true); };
     vcCrPrepare(f)
       .then(function (p) { return api("crScan", [p.b64, p.mime]); })
       .then(function (r) {
+        stop();
         const text = (r && r.text) || "", d = vcCrParse(text);
         const fld = function (name, v, how, none) {
           return '<span class="vcCrF">' + name + ': <b>' + (v ? escapeHtml(v) : "–") + '</b>' +
@@ -4635,11 +4649,13 @@ function setupCrScan() {
                      fld("Grade", d.grade, d.how.grade, "not in the CR") + fld("YOM", d.yom, "", "not found") + fld("Country", d.country, d.how.country, "not found") +
                      (d.chassis ? fld("Chassis", d.chassis) : "") + (d.engine ? fld("Engine", d.engine) : "");
         const raw = '<details><summary>Scanned text</summary><pre>' + escapeHtml(text || "(no text was found)") + '</pre></details>';
-        if (!d.make) { say("Could not find the Make in this photo. Take a clearer photo of the page (flat, good light, the whole page), or fill in the form below.<br>" + head + raw, true); return; }
+        /* not clear (owner): the Make, or all of Model / YOM / Chassis, could not be read: say so and stop (the form is not filled) */
+        if (!d.make || (!d.model && !d.yom && !d.chassis)) { say("❌ “" + escapeHtml(f.name) + "” is not clear — " + (d.make ? "the Model, YOM and Chassis" : "the Make") + " could not be read. Stopped. Take a clearer photo of the page (flat, good light, the whole page), or fill in the form below.<br>" + head + raw, true); return; }
         say("CR book: " + head + (d.model ? "" : "<br>Select the model below, then tap Check.") + raw);
         return vcCrApply(d);
       })
       .catch(function (e) {
+        stop();
         if (e && e.access) { showGate(e.access); return; }
         say(escapeHtml((e && e.message) || "Could not read the CR book. Please try again."), true);
       })
