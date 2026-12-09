@@ -859,7 +859,6 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 .vcAskOk{ padding:11px 20px; border:0; border-radius:8px; background:#1c5e3a; color:#fff; font-weight:700; font-size:15px; cursor:pointer; }
 .vcAskOk:disabled{ opacity:.45; cursor:default; }
 .vcAskBtns .vcAskX{ margin-top:0; }
-.vcGrCover{ position:absolute; inset:0; cursor:pointer; }
 #vcValGrade:disabled{ opacity:1; color:var(--ink,#223); background:#f4f6f8; }
 .vcAskG{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
 .vcAskG button{ min-width:56px; padding:12px 16px; border:0; border-radius:8px; background:#1c5e3a; color:#fff; font-size:18px; font-weight:700; cursor:pointer; }

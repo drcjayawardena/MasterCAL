@@ -3256,7 +3256,8 @@ function vcSetValGrades(list) {
   const sel = document.getElementById("vcValGrade");
   if (!sel) return;
   const cur = sel.value;
-  sel.innerHTML = '<option value="">Select</option>' + Object.keys(v).map(function (g) {
+  const same = Array.prototype.slice.call(sel.options, 1).map(function (o) { return o.value; }).join("|") === Object.keys(v).join("|");
+  if (!same) sel.innerHTML = '<option value="">Select</option>' + Object.keys(v).map(function (g) {
     return '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + '</option>';
   }).join("");
   sel.value = v[cur] != null ? cur : "";
@@ -4621,19 +4622,33 @@ function vcAskGrade(note, then) {
   ov.querySelector(".vcAskX").addEventListener("click", function () { ov.remove(); });
   document.body.appendChild(ov);
 }
-function setupGradeBox() {
+/* the form's Valuation grade box (owner): disabled only while the grade comes from a CR scan (chosen in the pop-up before
+   the scan); otherwise it is a normal box. Typing / choosing another vehicle by hand opens it again. Its list is the
+   grades set in Admin > Rates & Charges > "Valuation grades & maximum exposure". */
+function vcGradeLock(on) {
   const sel = document.getElementById("vcValGrade");
-  if (!sel || sel.dataset.ask) return;
-  sel.dataset.ask = "1"; sel.disabled = true;
-  const lab = sel.closest("label") || sel.parentNode;
-  lab.style.position = "relative";
-  const cover = document.createElement("span");
-  cover.className = "vcGrCover"; cover.title = "Choose the valuation grade";
-  cover.addEventListener("click", function (e) {
-    e.preventDefault();
-    vcAskGrade("Choose the grade for this vehicle.", function (g) { sel.value = g; vcShowGrade(document.getElementById("vcOut")); });
+  if (sel) { sel.disabled = !!on; sel.title = on ? "Grade chosen for the CR scan — tap Scan CR book to change it" : ""; }
+}
+function setupGradeBox() {
+  const sel = document.getElementById("vcValGrade"), form = document.getElementById("vcForm");
+  if (!sel || sel.dataset.ready) return;
+  sel.dataset.ready = "1"; vcGradeLock(false);
+  let last = 0;
+  const load = function () {
+    if (Date.now() - last < 60000) return;
+    last = Date.now();
+    api("valGrades").then(function (r) { vcSetValGrades(r); }).catch(function () { last = 0; });
+  };
+  ["focus", "pointerdown"].forEach(function (ev) { sel.addEventListener(ev, load); });
+  /* by hand: Vehicle Type changed, or a Make / Model typed or picked from its list (not the CR scan filling them in) */
+  if (form) ["input", "change", "click"].forEach(function (ev) {
+    form.addEventListener(ev, function (e) {
+      const t = e.target;
+      if (!e.isTrusted || !t || !t.closest) return;
+      if ((ev === "change" && t.id === "vcType") || (ev === "input" && t.classList.contains("vcComboIn")) ||
+          (ev === "click" && t.closest(".vcComboList li[data-i]"))) vcGradeLock(false);
+    });
   });
-  lab.appendChild(cover);
 }
 function setupCrScan() {
   setupGradeBox();
@@ -4674,7 +4689,7 @@ function setupCrScan() {
     /* a new CR: the Country of the previous vehicle is cleared (set again when this CR shows it), and the
        Valuation grade is the one chosen before the scan (owner) */
     ["vcValGrade", "vcCountry"].forEach(function (id) { const e = document.getElementById(id); if (e) e.value = ""; });
-    const gs = document.getElementById("vcValGrade"); if (gs && crGrade) gs.value = crGrade;
+    const gs = document.getElementById("vcValGrade"); if (gs && crGrade) { gs.value = crGrade; vcGradeLock(true); }
     vcShowGrade(document.getElementById("vcOut"));
     /* a progress circle while the CR is read: the reading is done on the server in one step, so the circle runs on
        time (about 10 seconds), slows down near the end and goes to 100% when the answer comes */
