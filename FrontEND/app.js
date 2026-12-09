@@ -4711,6 +4711,10 @@ function setupCrScan() {
       });
     }
     btn.disabled = true;
+    /* the form cannot be changed while the CR is read and filled in (owner) */
+    const form = document.getElementById("vcForm");
+    const formLock = function (on) { if (form) { form.inert = on; form.classList.toggle("vcBusy", on); } };
+    formLock(true);
     /* a new CR: the Country of the previous vehicle is cleared (set again when this CR shows it), and the
        Valuation grade is the one chosen before the scan (owner) */
     ["vcValGrade", "vcCountry"].forEach(function (id) { const e = document.getElementById(id); if (e) e.value = ""; });
@@ -4753,7 +4757,7 @@ function setupCrScan() {
         if (e && e.access) { showGate(e.access); return; }
         say(escapeHtml((e && e.message) || "Could not read the CR book. Please try again."), true);
       })
-      .then(function () { btn.disabled = false; });
+      .then(function () { btn.disabled = false; formLock(false); });
   });
 }
 
