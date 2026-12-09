@@ -1083,6 +1083,15 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 
 /* Ctrl+V / drag-and-drop tips: computers only (a phone has neither) */
 @media (hover:none) and (pointer:coarse){ .pcOnly{ display:none; } }
+/* Estimated market value / External valuation / Maximum exposure: the heading and the amount always on one line (owner);
+   on a narrow phone the amount is a little smaller and a long heading wraps within its own side */
+.vcValD > summary, .vcGrD > summary{ flex-wrap:nowrap; align-items:center; }
+.vcValD > summary span, .vcGrD > summary span{ flex:1 1 auto; min-width:0; }
+.vcValD > summary b, .vcGrD > summary b{ flex:0 0 auto; white-space:nowrap; }
+@media (max-width:420px){
+  .vcValD > summary span, .vcGrD > summary span{ font-size:13px; }
+  .vcValD > summary b, .vcGrD > summary b{ font-size:19px; }
+}
 
 .tab[hidden]{display:none!important}html:not(.mcCanInstall) #installBar,html:not(.mcCanInstall) #hdrInstall{display:none!important}
 </style>

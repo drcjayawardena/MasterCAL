@@ -12,7 +12,7 @@
  * pick up the new version.
  ******************************************************/
 
-const CACHE_VERSION = "mastercal-v233";
+const CACHE_VERSION = "mastercal-v234";
 
 const SHELL = [
   "./",
