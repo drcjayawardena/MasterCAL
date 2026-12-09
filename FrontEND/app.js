@@ -3274,15 +3274,16 @@ function vcShowGrade(out) {
   const co = out.querySelector("#vcCoBox"), guide = co ? Number(co.getAttribute("data-v")) || 0 : 0;
   const html = r
     /* folded (owner): the heading and the amount; tap to see the grade and how it is worked out */
-    ? '<div class="vcCo vcGr" id="vcGradeBox"><details class="vcGrD"><summary><span>Company valuation</span><b>' + vcRs(val) + '</b></summary>' +
+    ? '<div class="vcCo vcGr" id="vcGradeBox"><details class="vcGrD"><summary><span>External valuation</span><b>' + vcRs(val) + '</b></summary>' +
       '<small>Grade ' + g + ' (' + pct + ') · Estimated market value ' + vcRs(v.value) + ' × ' + pct + '.' +
       (co ? ' The valuation guide amount is shown separately above.' : '') + '</small></details>' +
       (ex ? '<details class="vcGrD vcExp"><summary><span>Maximum exposure</span><b>' + vcRs(down(val * ex)) + '</b></summary>' +
-            '<small>Grade ' + g + ' (' + exPct + ') · ' + exPct + ' of the company valuation ' + vcRs(val) + '.' +
+            '<small>Grade ' + g + ' (' + exPct + ') · ' + exPct + ' of the external valuation ' + vcRs(val) + '.' +
             (guide ? ' On the valuation guide amount ' + vcRs(guide) + ': <b>' + vcRs(down(guide * ex)) + '</b>.' : '') + '</small></details>' : '') +
       '</div>'
-    : '<div class="vcCo vcGr none" id="vcGradeBox"><div><span>Company valuation by grade</span><b>Select the Valuation grade (A–Z) above</b></div></div>';
-  mv.insertAdjacentHTML("beforebegin", html);
+    : '<div class="vcCo vcGr none" id="vcGradeBox"><div><span>External valuation by grade</span><b>Select the Valuation grade (A–Z) above</b></div></div>';
+  /* order (owner): 1. Estimated market value  2. External valuation  3. Maximum exposure */
+  mv.insertAdjacentHTML("afterend", html);
 }
 
 /* COMPANY VALUATION: our own guide (sheet "ValGuid"), shown apart from the ad prices.
@@ -4622,6 +4623,10 @@ function setupCrScan() {
       });
     }
     btn.disabled = true;
+    /* a new CR: the Valuation grade and Country of the previous vehicle are cleared (owner); the country is set again
+       when this CR shows it, the grade is chosen by the officer */
+    ["vcValGrade", "vcCountry"].forEach(function (id) { const e = document.getElementById(id); if (e) e.value = ""; });
+    vcShowGrade(document.getElementById("vcOut"));
     /* a progress circle while the CR is read: the reading is done on the server in one step, so the circle runs on
        time (about 10 seconds), slows down near the end and goes to 100% when the answer comes */
     const t0 = Date.now();
