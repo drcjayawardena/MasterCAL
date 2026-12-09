@@ -70,7 +70,7 @@ const VEHICLE_WRITE_ACTIONS = { init:1, saveProductType:1, saveScheduleType:1, a
 
 async function api(action, args) {
 
-  const isCalc = (action !== "init" && action !== "checkVehicle" && action !== "vcIkman" && action !== "vcGradeYears" && action !== "crScan" && action !== "resetRequest" && action !== "sendQuote");   /* show the calculating spinner for calc actions */
+  const isCalc = (action !== "init" && action !== "checkVehicle" && action !== "vcIkman" && action !== "vcGradeYears" && action !== "crScan" && action !== "resetRequest" && action !== "valGrades" && action !== "sendQuote");   /* show the calculating spinner for calc actions */
   const apiStartedAt = isCalc ? performance.now() : 0;
   if (VEHICLE_WRITE_ACTIONS[action]) {
     calcLastKey = "";                        /* server state changes -> next calcInputs must really run */
@@ -4598,15 +4598,28 @@ function vcAskGrade(note, then) {
   const ov = document.createElement("div");
   ov.className = "vcAsk";
   ov.innerHTML = '<div class="vcAskBox"><h3>Valuation grade?</h3><p class="vcAskE">' + escapeHtml(note) + '</p>' +
-    '<select class="vcAskSel"><option value="">Select</option>' + Object.keys(VC_VAL_GRADES).map(function (g) {
-      return '<option value="' + escapeHtml(g) + '"' + (g === cur ? " selected" : "") + '>' + escapeHtml(g) + '</option>'; }).join("") + '</select>' +
-    '<div class="vcAskBtns"><button type="button" class="vcAskOk"' + (cur ? "" : " disabled") + '>Continue</button><button type="button" class="vcAskX">Cancel</button></div></div>';
+    '<select class="vcAskSel"></select>' +
+    '<div class="vcAskBtns"><button type="button" class="vcAskOk" disabled>Continue</button><button type="button" class="vcAskX">Cancel</button></div></div>';
   const sel = ov.querySelector(".vcAskSel"), ok = ov.querySelector(".vcAskOk");
+  /* the grades come from Admin > Rates & Charges > "Valuation grades & maximum exposure" (owner) */
+  const fill = function (loading) {
+    const keep = sel.value || cur;
+    sel.innerHTML = loading ? '<option value="">Loading grades…</option>'
+      : '<option value="">Select</option>' + Object.keys(VC_VAL_GRADES).map(function (g) {
+          return '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + ' · Val ' + Math.round(VC_VAL_GRADES[g] * 100) + '% · Exp ' +
+            Math.round((VC_MAX_EXPOSURE[g] || 0) * 100) + '%</option>'; }).join("");
+    sel.disabled = !!loading;
+    sel.value = !loading && VC_VAL_GRADES[keep] != null ? keep : "";
+    ok.disabled = !sel.value;
+  };
+  fill(true);
+  Promise.race([api("valGrades"), new Promise(function (_, no) { setTimeout(no, 8000); })])
+    .then(function (r) { vcSetValGrades(r); }).catch(function () { /* offline / slow: keep the last grades */ })
+    .then(function () { if (ov.isConnected) { fill(false); sel.focus(); } });
   sel.addEventListener("change", function () { ok.disabled = !sel.value; });
   ok.addEventListener("click", function () { if (!sel.value) return; const g = sel.value; ov.remove(); then(g); });
   ov.querySelector(".vcAskX").addEventListener("click", function () { ov.remove(); });
   document.body.appendChild(ov);
-  sel.focus();
 }
 function setupGradeBox() {
   const sel = document.getElementById("vcValGrade");
