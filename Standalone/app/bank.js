@@ -249,8 +249,8 @@
           if (fits.length && (fits.length === 1 || fits[1].e > fits[0].e)) { b[i] = fits[0].B; c = fits[0].a; diff = fits[0].sg * c.v; }
         }
         /* one amount misread by OCR ("0,000.00" for 50,000.00): the balances say what it is */
-        if (!c && diff && !t.nodate && t.cands.length === 1 && near1(t.cands[0].dg, Math.abs(diff)) && side(t.cands[0], diff)) c = { v: Math.abs(diff) };
-        if (!c && diff && !t.nodate && !t.cands.length && t.zero.length === 1 && near1(t.zero[0].dg, Math.abs(diff))) c = { v: Math.abs(diff) };
+        if (!c && diff && !t.nodate && t.cands.length === 1 && near1(t.cands[0].dg, Math.abs(diff), diff > 0) && side(t.cands[0], diff)) c = { v: Math.abs(diff) };
+        if (!c && diff && !t.nodate && !t.cands.length && t.zero.length === 1 && near1(t.zero[0].dg, Math.abs(diff), diff > 0)) c = { v: Math.abs(diff) };
         if (c && diff > 0) { kind = "CR"; amt = c.v; hits++; }
         else if (c && diff < 0) { kind = "DR"; amt = c.v; hits++; }
         res.push({ kind: kind, amt: amt, bal: b[i] });
@@ -282,8 +282,12 @@
     });
     return { tx: tx, how: Object.keys(how).filter(Boolean), newestFirst: useBw };
   }
-  function near1(a, b) {   /* the digits read (a) and the amount (b) differ by one digit at most (added, dropped or misread) */
-    return lev(String(a || ""), b.toFixed(2).replace(/\D/g, "")) <= 1;
+  function near1(a, b, credit) {   /* the digits read (a) and the amount (b) differ by one digit (added, dropped or misread) */
+    a = String(a || ""); var d = b.toFixed(2).replace(/\D/g, "");
+    if (lev(a, d) > 1) return false;
+    /* a credit, same length, one digit different ("95,000.00" printed, the balances say 92,000): a line OCR did not read
+       is just as likely, so the printed credit is kept, unless the read one starts with 0 ("0,000.00") */
+    return !credit || a.length !== d.length || /^0/.test(a);
   }
   function lev(x, y) {   /* edit distance between two strings */
     var m = x.length, n = y.length, d = [], i, j;
