@@ -580,6 +580,7 @@
   var css = document.createElement("style");
   css.textContent =
     "#bankPanel .bkCard{background:#fff;border:1px solid #d5dbe3;border-radius:10px;padding:14px;margin-bottom:12px}" +
+    "@media (hover:none) and (pointer:coarse){#bankPanel .pcOnly{display:none}}" +
     "#bankPanel .bkCard.bkDrop{outline:3px dashed #1c5e3a;outline-offset:3px;background:#eef7f0}" +
     "#bankPanel h2{margin:0 0 4px;font-size:18px;color:#1c5e3a}#bankPanel .bkNote{font-size:13px;color:#556;margin:0 0 10px}" +
     "#bankPanel .bkPick{display:flex;flex-wrap:wrap;gap:10px;align-items:center}" +
@@ -809,9 +810,9 @@
                             on: ["change", function () { go(this.files); this.value = ""; }] });
     panel.appendChild(el("div", { className: "bkCard" }, [
       el("h2", { text: "🏦 Bank statement — monthly credits" }),
-      el("p", { className: "bkNote", text: "Choose the bank statement (PDF, or a photo / scan). You can choose several files. " +
-        "From WhatsApp: copy the photo and press Ctrl+V here, or drag it onto this box. " +
-        "🔒 The statement is read on this device only — it is not uploaded or saved." }),
+      el("p", { className: "bkNote" }, [el("span", { text: "Choose the bank statement (PDF, or a photo / scan). You can choose several files. " }),
+        el("span", { className: "pcOnly", text: "From WhatsApp: copy the photo and press Ctrl+V here, or drag it onto this box. " }),   /* not on a phone */
+        el("span", { text: "🔒 The statement is read on this device only — it is not uploaded or saved." })]),
       el("div", { className: "bkPick" }, [inp,
         el("button", { type: "button", className: "bkBtn", disabled: state.busy, text: state.busy ? "Reading…" : "📄 Choose statement", on: ["click", function () { askMonths(function () { inp.click(); }); }] }),
         state.res ? el("button", { type: "button", className: "bkBtn sec", text: "Clear", on: ["click", function () { state = { busy: false, msg: "", files: [], res: null, info: {}, last: "6", prev: [] }; render(); }] }) : null]),
