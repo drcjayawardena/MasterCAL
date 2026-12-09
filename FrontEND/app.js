@@ -4649,6 +4649,7 @@ function vcGradeLock(on) {
   const sel = document.getElementById("vcValGrade");
   if (sel) { sel.disabled = !!on; sel.title = on ? "Grade chosen for the CR scan — tap Scan CR book to change it" : ""; }
 }
+let vcCrClear = function () {};
 function setupGradeBox() {
   const sel = document.getElementById("vcValGrade"), form = document.getElementById("vcForm");
   if (!sel || sel.dataset.ready) return;
@@ -4658,13 +4659,13 @@ function setupGradeBox() {
   ["focus", "pointerdown"].forEach(function (ev) { sel.addEventListener(ev, load); });
   /* fetched as soon as the Market tab is opened, so they are ready before the grade is asked */
   document.addEventListener("click", function (e) { if (e.target && e.target.closest && e.target.closest('.tab[data-tab="vcheck"]')) load(); });
-  /* by hand: Vehicle Type changed, or a Make / Model typed or picked from its list (not the CR scan filling them in) */
+  /* the form changed by hand (any box but the Valuation grade; not the CR scan filling it in): the CR photo and what was
+     read from it are cleared (owner), and the grade box opens again */
   if (form) ["input", "change", "click"].forEach(function (ev) {
     form.addEventListener(ev, function (e) {
       const t = e.target;
-      if (!e.isTrusted || !t || !t.closest) return;
-      if ((ev === "change" && t.id === "vcType") || (ev === "input" && t.classList.contains("vcComboIn")) ||
-          (ev === "click" && t.closest(".vcComboList li[data-i]"))) vcGradeLock(false);
+      if (!e.isTrusted || !t || !t.closest || t.id === "vcValGrade" || t.id === "vcCrFile") return;
+      if (ev === "click" ? t.closest(".vcComboList li[data-i]") : /^(SELECT|INPUT)$/.test(t.tagName)) { vcCrClear(); vcGradeLock(false); }
     });
   });
 }
@@ -4683,6 +4684,12 @@ function setupCrScan() {
     msg.hidden = false; msg.classList.toggle("err", !!err);
     const t = msg.querySelector(".vcCrThumb");
     if (t) t.addEventListener("click", function () { if (prevPdf) window.open(prevUrl, "_blank"); else vcPhotoView(prevUrl, "CR book"); });   /* prevPdf: only while the page picture is being made */
+  };
+  vcCrClear = function () {
+    if (btn.disabled) return;   /* a CR is being read */
+    if (prevUrl && /^blob:/.test(prevUrl)) URL.revokeObjectURL(prevUrl);
+    prevUrl = ""; prevPdf = false;
+    msg.innerHTML = ""; msg.hidden = true; msg.classList.remove("err");
   };
   /* the Valuation grade is asked first (owner); the CR photo is chosen after it and the grade is used for this vehicle */
   let crGrade = "";
