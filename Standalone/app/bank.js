@@ -770,30 +770,14 @@
       state.skip && state.skip.files.length && !state.busy ? el("div", { className: "bkPick", style: "margin-top:8px" }, [
         el("button", { type: "button", className: "bkBtn sec", text: "▶ Continue without “" + state.skip.name + "”", on: ["click", function () { go(state.skip.files); }] })]) : null]));
     bar();
-    if (state.prev.length && !state.busy) panel.appendChild(previewCard(state.prev));
-    var r = state.res; if (!r || !r.tx.length) return;
-
-    var total = 0, count = 0;
-    r.sum.forEach(function (s) { total += s.total; count += s.n; });
-    var months = r.sum.length, avg = months ? total / months : 0;
-    var body = el("tbody", {}, r.sum.map(function (s) {
-      return el("tr", {}, [el("td", { text: MNAME[s.m] + " " + s.y }), el("td", { className: "n", text: String(s.n) }), el("td", { className: "n", text: money(s.total) })]);
-    }));
-    if (!r.sum.length) body.appendChild(el("tr", {}, [el("td", { colSpan: 3, text: "No credits were recognised.", style: "color:#778" })]));
-    panel.appendChild(el("div", { className: "bkCard" }, [
-      el("h2", { text: "Monthly total credits" }),
-      el("div", { style: "overflow-x:auto" }, [el("table", {}, [
-        el("thead", {}, [el("tr", {}, [el("th", { text: "Month" }), el("th", { className: "n", text: "No. of credits" }), el("th", { className: "n", text: "Total credit (Rs)" })])]),
-        body,
-        el("tfoot", {}, [
-          el("tr", {}, [el("td", { text: "Total (" + months + " month" + (months === 1 ? "" : "s") + ")" }), el("td", { className: "n", text: String(count) }), el("td", { className: "n", text: money(total) })]),
-          el("tr", {}, [el("td", { text: "Monthly average" }), el("td"), el("td", { className: "n", text: money(avg) })])])])]),
-      r.unknown ? el("div", { className: "bkWarn", text: "⚠️ " + r.unknown + " line(s) could not be marked as credit or debit and are not counted." }) : null]));
-    panel.appendChild(checkCard(r));
-    var st = statementCard(r); if (st) panel.appendChild(st);
-
-    panel.appendChild(oddCard(r));
+    var r = state.res;
+    if (!r || !r.tx.length) { if (state.prev.length && !state.busy) panel.appendChild(previewCard(state.prev)); return; }
+    /* order (owner): report, left out, statement preview, statement, accuracy check (no monthly totals card) */
     panel.appendChild(reportCard(r));
+    panel.appendChild(oddCard(r));
+    if (state.prev.length) panel.appendChild(previewCard(state.prev));
+    var st = statementCard(r); if (st) panel.appendChild(st);
+    panel.appendChild(checkCard(r));
   }
 
   /* ---------------- report (JPEG / PDF / email) ---------------- */
@@ -1021,6 +1005,7 @@
       var fx = r.tx.filter(function (t) { return t.inferred || t.just || t.justBal; }).length;
       if (fx && c === r.checks[r.checks.length - 1]) rows.push(el("li", { className: "na", text: "⚙️ " + fx + " value" + (fx === 1 ? "" : "s") + " could not be read and " + (fx === 1 ? "was" : "were") + " worked out from the balances before and after them (orange in the statement below)." }));
     });
+    if (r.unknown) rows.push(el("li", { className: "bad", text: "⚠️ " + r.unknown + " line(s) could not be marked as credit or debit and are not counted." }));
     var head = bad ? "⚠️ Please check — the balances do not add up" : good ? "✅ The figures add up" : "➖ Could not check automatically";
     var open = !!state.chkOpen;
     return el("div", { className: "bkCard bkChk" }, [
