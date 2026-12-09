@@ -585,6 +585,7 @@
     ".bkAskBox{background:#fff;border-radius:12px;padding:20px;max-width:360px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}" +
     ".bkAskBox h3{margin:0 0 14px;color:#1c5e3a;font-size:18px}.bkAskBox .bkPick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}" +
     ".bkAskBox .bkBtn{display:inline-block;background:#1c5e3a;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-weight:700;font-size:15px;cursor:pointer}" +
+    ".bkAskSel{width:100%;height:46px;padding:0 12px;border:1px solid #c9d1db;border-radius:8px;font-size:16px;font-weight:700;color:#1c5e3a;background:#fff}.bkAskBox .bkBtn:disabled{opacity:.45;cursor:default}" +
     ".bkAskBox .bkBtn.sec{background:#fff;color:#1c5e3a;border:1px solid #1c5e3a}" +
     ".bkOvBar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}" +
     "#bankPanel table.bkSt{table-layout:auto}#bankPanel .bkSt td.dsc{word-break:break-word}#bankPanel .bkSt .dt{font-size:11px;color:#667;white-space:nowrap}#bankPanel .bkSt .c{font-size:11px;color:#667}" +
@@ -759,15 +760,15 @@
 
   /* asked before the statement is chosen (owner): the statement card and the report then use that many months */
   function askMonths(then) {
-    var ov;
-    function pick(v) { state.last = v; ov.remove(); then(); }
+    var ov, sel = el("select", { className: "bkAskSel" }, [["", "Select"], ["3", "Last 3 months"], ["6", "Last 6 months"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
+    var ok = el("button", { type: "button", className: "bkBtn", text: "Continue", disabled: true, on: ["click", function () { if (!sel.value) return; state.last = sel.value; ov.remove(); then(); }] });
+    sel.addEventListener("change", function () { ok.disabled = !sel.value; });
     ov = el("div", { className: "bkAsk" }, [el("div", { className: "bkAskBox" }, [
-      el("h3", { text: "How many months do you want?" }),
-      el("div", { className: "bkPick" }, [
-        el("button", { type: "button", className: "bkBtn", text: "Last 3 months", on: ["click", function () { pick("3"); }] }),
-        el("button", { type: "button", className: "bkBtn", text: "Last 6 months", on: ["click", function () { pick("6"); }] })]),
-      el("button", { type: "button", className: "bkBtn sec", style: "margin-top:12px", text: "Cancel", on: ["click", function () { ov.remove(); }] })])]);
+      el("h3", { text: "How many months do you want?" }), sel,
+      el("div", { className: "bkPick", style: "margin-top:14px" }, [ok,
+        el("button", { type: "button", className: "bkBtn sec", text: "Cancel", on: ["click", function () { ov.remove(); }] })])])]);
     document.body.appendChild(ov);
+    sel.focus();
   }
   function render() {
     panel.textContent = "";
@@ -1345,8 +1346,7 @@
   function monthPick() {
     var sel = el("select", { style: "height:38px;padding:0 10px;border:1px solid #c9d1db;border-radius:6px;font-size:14px;font-weight:700;color:#1c5e3a;background:#fff" },
       [["3", "Last 3 months"], ["6", "Last 6 months"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
-    sel.value = String(nMonths());
-    sel.addEventListener("change", function () { state.last = sel.value; render(); });
+    sel.value = String(nMonths()); sel.disabled = true;   /* chosen in the question before the statement (owner) */
     return sel;
   }
   function statementCard(r) {
@@ -1418,7 +1418,7 @@
       return el("label", { className: "bkF" }, [el("span", {}, [document.createTextNode(label + " "), tag]), e]);
     }
     var lastSel = el("select", {}, [["3", "Last 3 months"], ["6", "Last 6 months"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
-    lastSel.value = String(nMonths());
+    lastSel.value = String(nMonths()); lastSel.disabled = true;   /* chosen in the question before the statement (owner) */
     lastSel.addEventListener("change", function () { state.last = lastSel.value; render(); });
     var prev = el("div", { className: "bkPrev" }), msg = el("div", { className: "bkMsg" });
     function rows() { return monthRows(r, nMonths()); }

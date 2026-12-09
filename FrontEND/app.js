@@ -4592,7 +4592,38 @@ function vcPhotoView(url, title) {
   document.body.appendChild(ov);
 }
 
+/* the Valuation grade is chosen only in this pop-up (owner): the grade box on the form is disabled and opens it */
+function vcAskGrade(note, then) {
+  const cur = (document.getElementById("vcValGrade") || {}).value || "";
+  const ov = document.createElement("div");
+  ov.className = "vcAsk";
+  ov.innerHTML = '<div class="vcAskBox"><h3>Valuation grade?</h3><p class="vcAskE">' + escapeHtml(note) + '</p>' +
+    '<select class="vcAskSel"><option value="">Select</option>' + Object.keys(VC_VAL_GRADES).map(function (g) {
+      return '<option value="' + escapeHtml(g) + '"' + (g === cur ? " selected" : "") + '>' + escapeHtml(g) + '</option>'; }).join("") + '</select>' +
+    '<div class="vcAskBtns"><button type="button" class="vcAskOk"' + (cur ? "" : " disabled") + '>Continue</button><button type="button" class="vcAskX">Cancel</button></div></div>';
+  const sel = ov.querySelector(".vcAskSel"), ok = ov.querySelector(".vcAskOk");
+  sel.addEventListener("change", function () { ok.disabled = !sel.value; });
+  ok.addEventListener("click", function () { if (!sel.value) return; const g = sel.value; ov.remove(); then(g); });
+  ov.querySelector(".vcAskX").addEventListener("click", function () { ov.remove(); });
+  document.body.appendChild(ov);
+  sel.focus();
+}
+function setupGradeBox() {
+  const sel = document.getElementById("vcValGrade");
+  if (!sel || sel.dataset.ask) return;
+  sel.dataset.ask = "1"; sel.disabled = true;
+  const lab = sel.closest("label") || sel.parentNode;
+  lab.style.position = "relative";
+  const cover = document.createElement("span");
+  cover.className = "vcGrCover"; cover.title = "Choose the valuation grade";
+  cover.addEventListener("click", function (e) {
+    e.preventDefault();
+    vcAskGrade("Choose the grade for this vehicle.", function (g) { sel.value = g; vcShowGrade(document.getElementById("vcOut")); });
+  });
+  lab.appendChild(cover);
+}
 function setupCrScan() {
+  setupGradeBox();
   const btn = document.getElementById("vcCrBtn"), file = document.getElementById("vcCrFile"), msg = document.getElementById("vcCrMsg");
   if (!btn || !file || btn.dataset.ready) return;
   btn.dataset.ready = "1";
@@ -4610,21 +4641,7 @@ function setupCrScan() {
   /* the Valuation grade is asked first (owner); the CR photo is chosen after it and the grade is used for this vehicle */
   let crGrade = "";
   btn.addEventListener("click", function () {
-    const grades = Object.keys(VC_VAL_GRADES);
-    const ov = document.createElement("div");
-    ov.className = "vcAsk";
-    ov.innerHTML = '<div class="vcAskBox"><h3>Valuation grade?</h3><p class="vcAskE">Choose the grade, then the CR photo.</p><div class="vcAskG">' +
-      grades.map(function (g) { return '<button type="button" data-g="' + escapeHtml(g) + '">' + escapeHtml(g) + '</button>'; }).join("") +
-      '</div><button type="button" class="vcAskX">Cancel</button></div>';
-    ov.addEventListener("click", function (e) {
-      const b = e.target.closest("button");
-      if (!b) return;
-      ov.remove();
-      if (!b.dataset.g) return;
-      crGrade = b.dataset.g;
-      file.value = ""; file.click();
-    });
-    document.body.appendChild(ov);
+    vcAskGrade("Choose the grade, then the CR photo.", function (g) { crGrade = g; file.value = ""; file.click(); });
   });
   file.addEventListener("change", function () {
     const f = file.files && file.files[0];
