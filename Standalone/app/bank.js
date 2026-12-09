@@ -581,6 +581,11 @@
     "#bankPanel .bkThumb{flex:0 0 auto;width:130px;background:#f6f8fa;border:1px solid #d5dbe3;border-radius:8px;padding:6px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit}" +
     "#bankPanel .bkThumb img{width:100%;height:170px;object-fit:cover;object-position:top;background:#fff;border-radius:4px}" +
     "#bankPanel .bkThumb span{font-size:11px;color:#445;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+    ".bkAsk{position:fixed;inset:0;z-index:99999;background:rgba(15,26,20,.55);display:flex;align-items:center;justify-content:center;padding:16px}" +
+    ".bkAskBox{background:#fff;border-radius:12px;padding:20px;max-width:360px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}" +
+    ".bkAskBox h3{margin:0 0 14px;color:#1c5e3a;font-size:18px}.bkAskBox .bkPick{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}" +
+    ".bkAskBox .bkBtn{display:inline-block;background:#1c5e3a;color:#fff;border:0;border-radius:8px;padding:12px 18px;font-weight:700;font-size:15px;cursor:pointer}" +
+    ".bkAskBox .bkBtn.sec{background:#fff;color:#1c5e3a;border:1px solid #1c5e3a}" +
     ".bkOvBar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}" +
     "#bankPanel table.bkSt{table-layout:auto}#bankPanel .bkSt td.dsc{word-break:break-word}#bankPanel .bkSt .dt{font-size:11px;color:#667;white-space:nowrap}#bankPanel .bkSt .c{font-size:11px;color:#667}" +
     "#bankPanel .bkSt th,#bankPanel .bkSt td{padding:7px 3px;font-size:11.5px;vertical-align:top}#bankPanel .bkSt th{font-size:10px}#bankPanel .bkSt td:first-child,#bankPanel .bkSt th:first-child{padding-left:6px}#bankPanel .bkSt td:last-child,#bankPanel .bkSt th:last-child{padding-right:6px}#bankPanel .bkSt td.n,#bankPanel .bkSt th.n{white-space:nowrap}" +
@@ -752,6 +757,18 @@
     });
   }
 
+  /* asked before the statement is chosen (owner): the statement card and the report then use that many months */
+  function askMonths(then) {
+    var ov;
+    function pick(v) { state.last = v; ov.remove(); then(); }
+    ov = el("div", { className: "bkAsk" }, [el("div", { className: "bkAskBox" }, [
+      el("h3", { text: "How many months do you want?" }),
+      el("div", { className: "bkPick" }, [
+        el("button", { type: "button", className: "bkBtn", text: "Last 3 months", on: ["click", function () { pick("3"); }] }),
+        el("button", { type: "button", className: "bkBtn", text: "Last 6 months", on: ["click", function () { pick("6"); }] })]),
+      el("button", { type: "button", className: "bkBtn sec", style: "margin-top:12px", text: "Cancel", on: ["click", function () { ov.remove(); }] })])]);
+    document.body.appendChild(ov);
+  }
   function render() {
     panel.textContent = "";
     var inp = el("input", { type: "file", accept: ".pdf,application/pdf,image/*", multiple: true, style: "display:none",
@@ -761,7 +778,7 @@
       el("p", { className: "bkNote", text: "Choose the bank statement (PDF, or a photo / scan). You can choose several files. " +
         "🔒 The statement is read on this device only — it is not uploaded or saved." }),
       el("div", { className: "bkPick" }, [inp,
-        el("button", { type: "button", className: "bkBtn", disabled: state.busy, text: state.busy ? "Reading…" : "📄 Choose statement", on: ["click", function () { inp.click(); }] }),
+        el("button", { type: "button", className: "bkBtn", disabled: state.busy, text: state.busy ? "Reading…" : "📄 Choose statement", on: ["click", function () { askMonths(function () { inp.click(); }); }] }),
         state.res ? el("button", { type: "button", className: "bkBtn sec", text: "Clear", on: ["click", function () { state = { busy: false, msg: "", files: [], res: null, info: {}, last: "6", prev: [] }; render(); }] }) : null]),
       state.files.length ? el("div", { className: "bkFiles", text: "📎 " + state.files.join(", ") }) : null,
       state.busy ? el("div", { className: "bkBarW" }, [el("div", { className: "bkBar" }, [el("i", { id: "bkBarI", style: "width:" + barPct() + "%" })]),
