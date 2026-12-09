@@ -702,7 +702,19 @@
       state.info = guessInfo(all);
       flagOdd(tx);
       window.__mcBank.lines = all;   /* for tests */
-      state.res = { checks: checks, tx: tx, sum: summary(counted(tx)), how: Object.keys(how), unknown: tx.filter(function (t) { return !t.kind; }).length };
+      /* the statement's end date when it prints one ("Period 01/08/2026 to 30/11/2026", "Balance as at 30/11/2026"):
+         the latest clearly written date, up to 45 days after the last line and not in the future */
+      var lastTx = tx.length ? Math.max.apply(null, tx.map(dayNo)) : 0, today = Date.now() / 864e5, end = 0;
+      all.forEach(function (lines) {
+        var dmy = guessDmy(lines);
+        lines.forEach(function (l) { l.forEach(function (tk) {
+          var w = String(tk.s).trim();
+          if (!/^(\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}|\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}|\d{1,2}[-\/. ]?[A-Za-z]{3,4}[-\/. ]?\d{2,4})$/.test(w)) return;
+          var d = date(w, dmy); if (!d || !d.y || !d.d) return;
+          var n = dayNo(d); if (n > lastTx && n <= lastTx + 45 && n <= today + 1 && n > end) end = n;
+        }); });
+      });
+      state.res = { endDay: end || null, checks: checks, tx: tx, sum: summary(counted(tx)), how: Object.keys(how), unknown: tx.filter(function (t) { return !t.kind; }).length };
       state.busy = false;
       state.msg = tx.length ? "" : "No transactions were found. Is this a bank statement? A clearer scan or the PDF from online banking works best.";
       render();
@@ -986,6 +998,26 @@
   }
   function mlabel(y, m) { return MNAME[m] + "-" + y; }
   /* every month the statement covers (newest first), 0 where there was no credit */
+  /* the newest month, when the statement ends before that month ends (e.g. last line 13-Nov): not a full month */
+  function partialMonth(r) {
+    var t = null; r.tx.forEach(function (x) { if (!t || dayNo(x) > dayNo(t)) t = x; });
+    if (!t) return null;
+    if (r.endDay) {   /* the printed end date; in a later month = the newest month with lines is complete */
+      var e = new Date(r.endDay * 864e5), ey = e.getUTCFullYear(), em = e.getUTCMonth() + 1;
+      if (ey * 12 + em !== t.y * 12 + t.m) return null;
+      t = { y: ey, m: em, d: e.getUTCDate() };
+    }
+    var dim = new Date(Date.UTC(t.y, t.m, 0)).getUTCDate();
+    return t.d < dim - 2 ? { y: t.y, m: t.m, last: t } : null;
+  }
+  function partBox(r) {
+    var pm = partialMonth(r); if (!pm) return null;
+    var cb = el("input", { type: "checkbox", checked: !!state.withPart, on: ["change", function () { state.withPart = cb.checked; render(); }] });
+    return el("div", { className: "bkWarn", style: "margin:8px 0" }, [
+      el("div", { text: "📅 " + mlabel(pm.y, pm.m) + " is not complete — the statement ends on " + dstr(pm.last) + ". " +
+        (state.withPart ? "It is counted, because it is ticked below." : "So it is left out, and the last months are counted up to " + mlabel(pm.m === 1 ? pm.y - 1 : pm.y, pm.m === 1 ? 12 : pm.m - 1) + ".") }),
+      el("label", { style: "display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:700;cursor:pointer" }, [cb, el("span", { text: "Count " + mlabel(pm.y, pm.m) + " anyway" })])]);
+  }
   function monthRows(r, last) {
     if (!r.tx.length) return [];
     var by = {}; r.sum.forEach(function (s) { by[s.y * 12 + s.m] = s.total; });
@@ -1003,8 +1035,10 @@
     }
     var ym = function (k) { var y = Math.floor((k - 1) / 12); return { y: y, m: k - y * 12 }; };
     if (last) {
-      /* the last N calendar months; a month not in the uploaded pages says "No data" and is not in the average */
-      for (var q = hi; q > hi - last; q--) { var a = ym(q); out.push({ y: a.y, m: a.m, total: by[q] || 0, nodata: !!(gap[q] || q < lo) }); }
+      /* the last N calendar months; a month not in the uploaded pages says "No data" and is not in the average.
+         The last month is left out when the statement ends before that month ends (owner), unless staff tick it in */
+      var top = partialMonth(r) && !state.withPart ? hi - 1 : hi;
+      for (var q = top; q > top - last; q--) { var a = ym(q); out.push({ y: a.y, m: a.m, total: by[q] || 0, nodata: !!(gap[q] || q < lo) }); }
       return out;
     }
     for (var k = hi; k >= lo; k--) {
@@ -1260,7 +1294,7 @@
       });
       return o;
     });
-    return { months: months, tx: tx, sums: sums };
+    return { months: months, tx: tx, sums: sums, part: !state.withPart && partialMonth(r) };
   }
   function stmtMark(t) {
     if (t.inferred) return "Not readable — worked out from the balances";
@@ -1274,7 +1308,11 @@
   function stmtCls(t) { return t.kind === "CR" && !t.use ? "rev" : t.inferred || t.just || t.justBal ? "inf" : ""; }
   function statementCard(r) {
     var d = stmtData(r), open = !!state.stOpen, info = state.info, msg = el("div", { className: "bkMsg" });
-    if (!d.tx.length) return null;
+    if (!d.tx.length) {
+      var a = d.months[0], b = d.months[d.months.length - 1];
+      return el("div", { className: "bkCard" }, [el("h2", { text: "📜 Statement — last 6 months (" + mlabel(a.y, a.m) + " to " + mlabel(b.y, b.m) + ")" }),
+        partBox(r), el("p", { className: "bkNote", text: "The uploaded pages have no lines in these months." })]);
+    }
     var tot = 0, nd = 0;
     d.sums.forEach(function (s) { tot += s.total; if (!s.nodata) nd++; });
     var sumT = el("table", { className: "bkSt" }, [
@@ -1308,6 +1346,7 @@
     return el("div", { className: "bkCard" }, [
       el("h2", { text: "📜 Statement — last 6 months (" + mlabel(from.y, from.m) + " to " + mlabel(to.y, to.m) + ")" }),
       el("p", { className: "bkNote", text: "Rebuilt from the uploaded pages in date order. ⚙️ Orange = could not be read; the value is worked out from the balances before and after it. 🚫 Red = reversal, not counted." }),
+      partBox(r),
       el("div", { style: "overflow-x:auto" }, [sumT]),
       el("div", { className: "bkPick", style: "margin-top:10px" }, [
         el("button", { type: "button", className: "bkBtn sec", text: (open ? "▾ Hide" : "▸ Show") + " the statement lines (" + d.tx.length + ")", on: ["click", function () { state.stOpen = !open; render(); }] }),
@@ -1333,7 +1372,9 @@
         });
         var a = d.months[0], b = d.months[d.months.length - 1];
         txt("PERIOD :", P, y + 9, "left", "#444", "bold 12px Arial, sans-serif"); txt(mlabel(a.y, a.m) + " TO " + mlabel(b.y, b.m), P + 90, y + 9, "left"); y += 22;
-        txt("* = could not be read; worked out from the balances before and after it.   R = reversal, not counted in the totals.", P, y + 8, "left", "#8a4b00", "italic 11px Arial, sans-serif"); y += 22;
+        txt("* = could not be read; worked out from the balances before and after it.   R = reversal, not counted in the totals.", P, y + 8, "left", "#8a4b00", "italic 11px Arial, sans-serif"); y += 18;
+        if (d.part) { txt(mlabel(d.part.y, d.part.m) + " is not complete (the statement ends on " + dstr(d.part.last) + "), so it is not included.", P, y + 8, "left", "#8a4b00", "italic 11px Arial, sans-serif"); y += 18; }
+        y += 4;
       }
       g.fillStyle = "#1f4e8c"; g.fillRect(P, y, W - 2 * P, TH);
       ["DATE", "DESCRIPTION", "DEBIT", "CREDIT", "BALANCE"].forEach(function (h, i) { txt(h, (cx[i] + cx[i + 1]) / 2, y + TH / 2, "center", "#fff", "bold 12px Arial, sans-serif"); });
@@ -1400,7 +1441,7 @@
     }
     var lastSel = el("select", {}, [["", "All months"], ["3", "Last 3 months"], ["6", "Last 6 months"], ["12", "Last 12 months"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
     lastSel.value = state.last || "";
-    lastSel.addEventListener("change", function () { state.last = lastSel.value; paint(); });
+    lastSel.addEventListener("change", function () { state.last = lastSel.value; render(); });
     var prev = el("div", { className: "bkPrev" }), msg = el("div", { className: "bkMsg" });
     function rows() { return monthRows(r, +state.last || 0); }
     var cv = null;
@@ -1413,6 +1454,7 @@
       el("datalist", { id: "bkBanks" }, BANKS.map(function (b) { return el("option", { value: b[1] }); })),
       el("div", { className: "bkForm" }, [field("name", "Name"), field("bank", "Bank", "bank"), field("branch", "Branch"), field("type", "Acc type", "type"), field("acc", "Acc no"),
         el("label", { className: "bkF" }, [el("span", { text: "Months in the report" }), lastSel])]),
+      +state.last ? partBox(r) : null,
       prev,
       el("div", { className: "bkPick", style: "margin-top:10px" }, [
         el("button", { type: "button", className: "bkBtn", text: "🖼️ Save JPEG", on: ["click", function () { if (MOBILE) showImage(cv, fname(info, "jpg"), note); else jpegBlob(cv).then(function (b) { save(b, fname(info, "jpg")); note("JPEG saved (" + fname(info, "jpg") + ") — see Downloads."); }); }] }),
