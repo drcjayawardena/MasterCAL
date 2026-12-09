@@ -1357,41 +1357,9 @@
       el("div", { className: "bkPick", style: "margin-top:10px" }, [
         el("button", { type: "button", className: "bkBtn sec", text: (open ? "▾ Hide" : "▸ Show") + " the statement lines (" + d.tx.length + ")", on: ["click", function () { state.stOpen = !open; render(); }] }),
         el("button", { type: "button", className: "bkBtn", text: "📄 Save summary PDF", on: ["click", function () {
-          giveFile(pdfFrom(drawSummary(info, d)), fname(info, "pdf").replace(/^Receipts_/, "Credit_summary_"), function (t) { msg.textContent = t; }, "PDF");
+          giveFile(pdfFrom(drawReport(info, monthRows(r, N), [])), fname(info, "pdf").replace(/^Receipts_/, "Credit_summary_"), function (t) { msg.textContent = t; }, "PDF");
         }] })]),
       msg, lines]);
-  }
-  /* the credit summary table only (owner), one page */
-  function drawSummary(info, d) {
-    var W = 760, P = 24, S = 2, TH = 30, TR = 28;
-    var fields = [["Name", info.name], ["Bank", info.bank], ["Branch", info.branch], ["Acc type", info.type], ["Acc no", info.acc]].filter(function (f) { return f[1]; });
-    var H = P + 34 + 22 * (fields.length + 1) + (d.part ? 22 : 0) + 14 + TH + TR * (d.sums.length + 2) + P;
-    var c = document.createElement("canvas"); c.width = W * S; c.height = H * S;
-    var g = c.getContext("2d"); g.scale(S, S); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.strokeStyle = "#999"; g.lineWidth = 1;
-    function txt(t, x, yy, align, color, font) { g.font = font || "15px Arial, sans-serif"; g.fillStyle = color || "#111"; g.textAlign = align; g.textBaseline = "middle"; g.fillText(t, x, yy); }
-    var y = P, a = d.months[0], b = d.months[d.months.length - 1];
-    txt("TOTAL CREDIT SUMMARY — LAST " + d.months.length + " MONTHS", P, y + 12, "left", "#1f4e8c", "bold 19px Arial, sans-serif"); y += 34;
-    fields.concat([["Period", mlabel(a.y, a.m) + " to " + mlabel(b.y, b.m)]]).forEach(function (f) {
-      txt(f[0].toUpperCase() + " :", P, y + 11, "left", "#444", "bold 14px Arial, sans-serif"); txt(String(f[1]).toUpperCase(), P + 110, y + 11, "left", "#111", "14px Arial, sans-serif"); y += 22;
-    });
-    if (d.part) { txt(mlabel(d.part.y, d.part.m) + " is not complete (the statement ends on " + dstr(d.part.last) + "), so it is not included.", P, y + 11, "left", "#8a4b00", "italic 13px Arial, sans-serif"); y += 22; }
-    y += 14;
-    var sx = [P, P + 340, W - P];
-    g.fillStyle = "#1f4e8c"; g.fillRect(P, y, W - 2 * P, TH);
-    ["MONTH", "CREDITS (RS)"].forEach(function (h, i) { txt(h, (sx[i] + sx[i + 1]) / 2, y + TH / 2, "center", "#fff", "bold 14px Arial, sans-serif"); });
-    y += TH;
-    var tot = 0, nd = 0;
-    d.sums.forEach(function (s) {
-      txt(mlabel(s.y, s.m), (sx[0] + sx[1]) / 2, y + TR / 2, "center");
-      if (s.nodata) txt("No data", (sx[1] + sx[2]) / 2, y + TR / 2, "center", "#888", "italic 15px Arial, sans-serif");
-      else { tot += s.total; nd++; txt(money(s.total), (sx[1] + sx[2]) / 2, y + TR / 2, "center", "#111", "15px Arial, sans-serif"); }
-      g.strokeRect(P + .5, y + .5, W - 2 * P, TR); g.beginPath(); g.moveTo(sx[1] + .5, y); g.lineTo(sx[1] + .5, y + TR); g.stroke(); y += TR;
-    });
-    [["TOTAL", tot], [nd < d.sums.length ? "AVERAGE OF " + nd + " MONTH" + (nd === 1 ? "" : "S") + " WITH DATA" : "MONTHLY AVERAGE", nd ? tot / nd : 0]].forEach(function (r) {
-      g.fillStyle = "#d9d9d9"; g.fillRect(P, y, W - 2 * P, TR); g.strokeRect(P + .5, y + .5, W - 2 * P, TR);
-      txt(r[0], sx[1] - 12, y + TR / 2, "right", "#e00000", "bold 15px Arial, sans-serif"); txt(money(r[1]), (sx[1] + sx[2]) / 2, y + TR / 2, "center", "#e00000", "bold 15px Arial, sans-serif"); y += TR;
-    });
-    return c;
   }
   function reportCard(r) {
     var info = state.info, inputs = {};
