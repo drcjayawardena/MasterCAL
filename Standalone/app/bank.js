@@ -1349,9 +1349,15 @@
   }
   function statementCard(r) {
     var d = stmtData(r), open = !!state.stOpen, info = state.info, msg = el("div", { className: "bkMsg" }), N = nMonths();
+    /* folded (owner): the heading, and the total / average; tap to open */
+    var shut = !state.stCard, a0 = d.months[0], b0 = d.months[d.months.length - 1];
+    function head(chip) {
+      return el("button", { type: "button", className: "bkFold", on: ["click", function () { state.stCard = shut; render(); }] }, [
+        el("span", { className: "bkFoldT", text: (shut ? "▸ " : "▾ ") + "📜 Statement — last " + N + " months (" + mlabel(a0.y, a0.m) + " to " + mlabel(b0.y, b0.m) + ")" }),
+        chip ? el("span", { className: "bkVerdict ok", text: chip }) : null]);
+    }
     if (!d.tx.length) {
-      var a = d.months[0], b = d.months[d.months.length - 1];
-      return el("div", { className: "bkCard" }, [el("h2", { text: "📜 Statement — last " + N + " months (" + mlabel(a.y, a.m) + " to " + mlabel(b.y, b.m) + ")" }),
+      return el("div", { className: "bkCard" }, shut ? [head("")] : [head(""),
         monthPick(), partBox(r), el("p", { className: "bkNote", text: "The uploaded pages have no lines in these months." })]);
     }
     var tot = 0, nd = 0;
@@ -1381,9 +1387,10 @@
         el("thead", {}, [el("tr", {}, [el("th", { text: "Date · Description" }), el("th", { className: "n", text: "Debit" }), el("th", { className: "n", text: "Credit" }), el("th", { className: "n", text: "Balance" })])]),
         el("tbody", {}, trs)])]);
     }
-    var from = d.months[0], to = d.months[d.months.length - 1];
+    var chip = "Total Rs " + money(tot) + " · Average Rs " + money(nd ? tot / nd : 0);
+    if (shut) return el("div", { className: "bkCard" }, [head(chip)]);
     return el("div", { className: "bkCard" }, [
-      el("h2", { text: "📜 Statement — last " + N + " months (" + mlabel(from.y, from.m) + " to " + mlabel(to.y, to.m) + ")" }),
+      head(chip),
       el("p", { className: "bkNote", text: "Rebuilt from the uploaded pages in date order. ⚙️ Orange = could not be read; the value is worked out from the balances before and after it. 🚫 Red = reversal, not counted." }),
       monthPick(), partBox(r),
       el("div", { style: "overflow-x:auto;margin-top:8px" }, [sumT]),
