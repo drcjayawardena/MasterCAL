@@ -3248,8 +3248,9 @@ function vcRs(n) { return n ? "Rs " + Number(n).toLocaleString("en-US") : "-"; }
    The rates are set in the Admin tab ("Valuation grades & exposure"); the server sends them with every Check. */
 var VC_VAL_GRADES = { A: 1.30, B: 1.30, C: 1.17, D: 1.00, Z: 1.00 };
 var VC_MAX_EXPOSURE = { A: 0.60, B: 0.60, C: 0.60, D: 0.50, Z: 0.50 };
-function vcSetValGrades(list) {
+function vcSetValGrades(list, fromCache) {
   if (!Array.isArray(list) || !list.length) return;
+  if (!fromCache) try { localStorage.setItem(VC_GRADES_KEY, JSON.stringify(list)); } catch (e) {}
   const v = {}, e = {};
   list.forEach(function (x) { if (x && x.g) { v[x.g] = Number(x.val) / 100; e[x.g] = Number(x.exp) / 100; } });
   VC_VAL_GRADES = v; VC_MAX_EXPOSURE = e;
@@ -3264,6 +3265,23 @@ function vcSetValGrades(list) {
   vcShowGrade(document.getElementById("vcOut"));
 }
 window.vcSetValGrades = vcSetValGrades;
+function vcGradeSig() {
+  return Object.keys(VC_VAL_GRADES).map(function (g) { return g + ":" + VC_VAL_GRADES[g] + ":" + VC_MAX_EXPOSURE[g]; }).join("|");
+}
+/* the last grades from the server are kept on this device, so they show at once after the app is opened again */
+const VC_GRADES_KEY = "mc_valGrades";
+function vcGradesFromCache() {
+  try { const c = JSON.parse(localStorage.getItem(VC_GRADES_KEY) || "null"); if (Array.isArray(c) && c.length) vcSetValGrades(c, true); } catch (e) {}
+}
+let vcGradesAt = 0, vcGradesBusy = null;
+function vcLoadGrades(fresh) {   /* fresh: even if fetched in the last minute */
+  if (vcGradesBusy) return vcGradesBusy;
+  if (!fresh && Date.now() - vcGradesAt < 60000) return Promise.resolve();
+  vcGradesBusy = api("valGrades").then(function (r) { vcGradesAt = Date.now(); vcSetValGrades(r); })
+    .catch(function () { /* offline: the kept grades stay */ })
+    .then(function () { vcGradesBusy = null; });
+  return vcGradesBusy;
+}
 function vcShowGrade(out) {
   if (!out) return;
   const old = out.querySelector("#vcGradeBox"); if (old) old.remove();
@@ -4603,24 +4621,26 @@ function vcAskGrade(note, then) {
     '<div class="vcAskBtns"><button type="button" class="vcAskOk" disabled>Continue</button><button type="button" class="vcAskX">Cancel</button></div></div>';
   const sel = ov.querySelector(".vcAskSel"), ok = ov.querySelector(".vcAskOk");
   /* the grades come from Admin > Rates & Charges > "Valuation grades & maximum exposure" (owner) */
-  const fill = function (loading) {
+  let shownSig = "";
+  const fill = function () {
+    const sig = vcGradeSig();
+    if (sig === shownSig) return;   /* unchanged: the open list is not redrawn */
+    shownSig = sig;
     const keep = sel.value || cur;
-    sel.innerHTML = loading ? '<option value="">Loading grades…</option>'
-      : '<option value="">Select</option>' + Object.keys(VC_VAL_GRADES).map(function (g) {
+    sel.innerHTML = '<option value="">Select</option>' + Object.keys(VC_VAL_GRADES).map(function (g) {
           return '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + ' · Val ' + Math.round(VC_VAL_GRADES[g] * 100) + '% · Exp ' +
             Math.round((VC_MAX_EXPOSURE[g] || 0) * 100) + '%</option>'; }).join("");
-    sel.disabled = !!loading;
-    sel.value = !loading && VC_VAL_GRADES[keep] != null ? keep : "";
+    sel.value = VC_VAL_GRADES[keep] != null ? keep : "";
     ok.disabled = !sel.value;
   };
-  fill(true);
-  Promise.race([api("valGrades"), new Promise(function (_, no) { setTimeout(no, 8000); })])
-    .then(function (r) { vcSetValGrades(r); }).catch(function () { /* offline / slow: keep the last grades */ })
-    .then(function () { if (ov.isConnected) { fill(false); sel.focus(); } });
+  /* no waiting (owner): the grades kept on this device are shown at once and checked with the server in the background */
+  fill();
+  vcLoadGrades(true).then(function () { if (ov.isConnected) fill(); });
   sel.addEventListener("change", function () { ok.disabled = !sel.value; });
   ok.addEventListener("click", function () { if (!sel.value) return; const g = sel.value; ov.remove(); then(g); });
   ov.querySelector(".vcAskX").addEventListener("click", function () { ov.remove(); });
   document.body.appendChild(ov);
+  sel.focus();
 }
 /* the form's Valuation grade box (owner): disabled only while the grade comes from a CR scan (chosen in the pop-up before
    the scan); otherwise it is a normal box. Typing / choosing another vehicle by hand opens it again. Its list is the
@@ -4633,13 +4653,11 @@ function setupGradeBox() {
   const sel = document.getElementById("vcValGrade"), form = document.getElementById("vcForm");
   if (!sel || sel.dataset.ready) return;
   sel.dataset.ready = "1"; vcGradeLock(false);
-  let last = 0;
-  const load = function () {
-    if (Date.now() - last < 60000) return;
-    last = Date.now();
-    api("valGrades").then(function (r) { vcSetValGrades(r); }).catch(function () { last = 0; });
-  };
+  vcGradesFromCache();
+  const load = function () { vcLoadGrades(false); };
   ["focus", "pointerdown"].forEach(function (ev) { sel.addEventListener(ev, load); });
+  /* fetched as soon as the Market tab is opened, so they are ready before the grade is asked */
+  document.addEventListener("click", function (e) { if (e.target && e.target.closest && e.target.closest('.tab[data-tab="vcheck"]')) load(); });
   /* by hand: Vehicle Type changed, or a Make / Model typed or picked from its list (not the CR scan filling them in) */
   if (form) ["input", "change", "click"].forEach(function (ev) {
     form.addEventListener(ev, function (e) {
