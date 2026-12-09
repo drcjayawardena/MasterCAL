@@ -4607,7 +4607,25 @@ function setupCrScan() {
     const t = msg.querySelector(".vcCrThumb");
     if (t) t.addEventListener("click", function () { if (prevPdf) window.open(prevUrl, "_blank"); else vcPhotoView(prevUrl, "CR book"); });   /* prevPdf: only while the page picture is being made */
   };
-  btn.addEventListener("click", function () { file.value = ""; file.click(); });
+  /* the Valuation grade is asked first (owner); the CR photo is chosen after it and the grade is used for this vehicle */
+  let crGrade = "";
+  btn.addEventListener("click", function () {
+    const grades = Object.keys(VC_VAL_GRADES);
+    const ov = document.createElement("div");
+    ov.className = "vcAsk";
+    ov.innerHTML = '<div class="vcAskBox"><h3>Valuation grade එක තෝරන්න</h3><p class="vcAskE">Choose the valuation grade, then the CR photo</p><div class="vcAskG">' +
+      grades.map(function (g) { return '<button type="button" data-g="' + escapeHtml(g) + '">' + escapeHtml(g) + '</button>'; }).join("") +
+      '</div><button type="button" class="vcAskX">අවලංගු කරන්න · Cancel</button></div>';
+    ov.addEventListener("click", function (e) {
+      const b = e.target.closest("button");
+      if (!b) return;
+      ov.remove();
+      if (!b.dataset.g) return;
+      crGrade = b.dataset.g;
+      file.value = ""; file.click();
+    });
+    document.body.appendChild(ov);
+  });
   file.addEventListener("change", function () {
     const f = file.files && file.files[0];
     if (!f) return;
@@ -4623,9 +4641,10 @@ function setupCrScan() {
       });
     }
     btn.disabled = true;
-    /* a new CR: the Valuation grade and Country of the previous vehicle are cleared (owner); the country is set again
-       when this CR shows it, the grade is chosen by the officer */
+    /* a new CR: the Country of the previous vehicle is cleared (set again when this CR shows it), and the
+       Valuation grade is the one chosen before the scan (owner) */
     ["vcValGrade", "vcCountry"].forEach(function (id) { const e = document.getElementById(id); if (e) e.value = ""; });
+    const gs = document.getElementById("vcValGrade"); if (gs && crGrade) gs.value = crGrade;
     vcShowGrade(document.getElementById("vcOut"));
     /* a progress circle while the CR is read: the reading is done on the server in one step, so the circle runs on
        time (about 10 seconds), slows down near the end and goes to 100% when the answer comes */
