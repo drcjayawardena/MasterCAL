@@ -40,16 +40,33 @@
     if (/\d/.test(tail) && g.length < 3) return null;   /* a stray digit after the cents only on big (balance-size) numbers */
     return { v: Number(g.join("") + "." + k[2]), mark: mark, ocr: true };
   }
-  /* OCR can split one amount into pieces: "2,359," "775.00Cr" / "40," "000.O00" -> one token */
+  /* Passbooks fill the space before an amount with stars: "**3,000.00", which OCR also reads as
+     "*x33.797.05", "*%3", "Kk],500.00" (] = 1): the stars are dropped. */
+  function noStars(toks) {
+    return toks.map(function (t) {
+      var m = String(t.s).match(/^([*%¥#xX×kKFfHhR]+)([\]|lI!]?)([\dOo,.][\dOo.,]*)$/);
+      if (!m || !/\d/.test(m[3])) return t;
+      var c = (m[2] ? "1" : "") + m[3];
+      if (!/^\d/.test(c)) return t;
+      if (m[1].indexOf("*") < 0 && m[1].length < 2 && !amount(c)) return t;
+      return { s: c, x: t.x, w: t.w, y: t.y, h: t.h };
+    });
+  }
+  /* OCR can split one amount into pieces: "2,359," "775.00Cr" / "40," "000.O00" / "3" "000.00" -> one token */
   function joinAmts(toks) {
+    toks = noStars(toks);
     var out = [];
     for (var i = 0; i < toks.length; i++) {
       var t = toks[i], done = false;
       if (/^\d[\d.,]*$/.test(t.s) && (!amount(t.s) || /[.,]$/.test(t.s))) {
         for (var j = i + 1; j < Math.min(toks.length, i + 3) && !done; j++) {
-          var nx = toks[j].s;
-          if (!/^[\dOo.,]/.test(nx) || (!/\d[.,]\d/.test(t.s) && j === i + 1 && amount(nx))) break;
-          var s = toks.slice(i, j + 1).map(function (x) { return x.s; }).join("");
+          var nx = toks[j].s, s;
+          /* "3" "000.00" (the comma not read, close together): join with a comma */
+          if (j === i + 1 && /^\d{1,3}$/.test(t.s) && /^\d{3}[.,]\d\d$/.test(nx) && toks[j].x - (t.x + (t.w || 0)) < 3 * (t.h || 20)) s = t.s + "," + nx;
+          else {
+            if (!/^[\dOo.,]/.test(nx) || (!/\d[.,]\d/.test(t.s) && !/[.,]$/.test(t.s) && j === i + 1 && amount(nx))) break;
+            s = toks.slice(i, j + 1).map(function (x) { return x.s; }).join("");
+          }
           if (amount(s)) {
             var last = toks[j];
             out.push({ s: s, x: t.x, w: (last.x + (last.w || 0)) - t.x, y: t.y, h: t.h });
@@ -67,7 +84,17 @@
     if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/))) return ok(+m[1], +m[2], +m[3]);
     if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/))) return dmy === false ? ok(yr(m[3]), +m[1], +m[2]) : ok(yr(m[3]), +m[2], +m[1]);
     if ((m = s.match(/^(\d{1,2})[-\/. ]?([A-Za-z]{3,4})[-\/. ]?(\d{2,4})$/)) && MON[m[2].toLowerCase()]) return ok(yr(m[3]), MON[m[2].toLowerCase()], +m[1]);
-    return fuzzy(s);
+    return fuzzy(s) || dotty(s);
+    /* passbook dot-matrix dates read by OCR: "04-08~R5", "07-08-%5", "28-08=>25", "06-09-25<FR", "15-08-25)" */
+    function dotty(x) {
+      var t = x.replace(/^[^0-9A-Za-z]+/, "");
+      var mm = t.match(/^([0-9OoDQIlZRSG%]{2})[-~=>_—–]{1,2}([0-9OoDQIlZRSG%]{2})[-~=>_—–]{1,2}([0-9OoDQIlZRSG%]{2})(?![0-9])/);
+      if (!mm) return null;
+      var MAP = { O: "0", o: "0", D: "0", Q: "0", I: "1", l: "1", Z: "2", R: "2", "%": "2", S: "5", G: "6" };
+      var p = [mm[1], mm[2], mm[3]].map(function (q) { return q.split("").map(function (c) { return MAP[c] || c; }).join(""); });
+      if (p.some(function (q) { return !/^\d\d$/.test(q); })) return null;
+      return dmy === false ? ok(yr(p[2]), +p[0], +p[1]) : ok(yr(p[2]), +p[1], +p[0]);
+    }
     /* "02Jun26" read by OCR from a photo: "023un26", "013ul26", "09Ju126", "010ct26", "OBIay26", "ZBitay26".
        The month is what matters; a day that cannot be read is 0 (the line above gives it). */
     function fuzzy(x) {
@@ -114,7 +141,7 @@
       lines[i].forEach(function (t) {
         var s = t.s.toLowerCase(), x = t.x + (t.w || 0) / 2;
         if (/^(credit|credits|deposit|deposits|cr|lodgement|lodgements)/.test(s) && c.cr == null) c.cr = x;
-        else if (/^(debit|debits|withdrawal|withdrawals|dr|payment|payments)/.test(s) && c.dr == null) c.dr = x;
+        else if (/^(debit|debits|w?ithdrawal|w?ithdrawals|thdrawal|dr|payment|payments)/.test(s) && c.dr == null) c.dr = x;   /* OCR may lose the W */
         else if (/^balance/.test(s)) c.bal = x;
       });
       if (c.cr != null) return c;
@@ -127,6 +154,7 @@
     var dmy = guessDmy(lines), cols = headerCols(lines), tx = [], lastTx = null;
     lines.forEach(function (toks) {
       if (!toks.length) return;
+      var pg = toks.pg;
       toks = joinAmts(toks);
       var dd = null, at = -1;
       for (var i = 0; i < Math.min(3, toks.length) && !dd; i++) { dd = dateAt(toks, i, dmy); if (dd) at = i; }
@@ -152,7 +180,7 @@
       });
       if (!amts.length) return;
       var prev = tx[tx.length - 1], day = dd.d.d || (prev && prev.m === dd.d.m ? prev.d : 1);
-      tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: day, text: words.join(" ").slice(0, 80), amts: amts, nodate: !!dd.none });
+      tx.push(lastTx = { y: dd.d.y, m: dd.d.m, d: day, text: words.join(" ").slice(0, 80), amts: amts, nodate: !!dd.none, pg: pg });
     });
     fixYears(tx);
     var res = solve(tx, cols);
@@ -163,12 +191,24 @@
      their year (Dec -> Jan of the next year stays as it is) */
   function fixYears(tx) {
     var maxY = new Date().getFullYear() + 1;
+    /* photo pages: the year most lines of the page show is the page's year (a 3 read as 5 / 6 on a few lines);
+       a page may run from December into January */
+    var byPg = {};
+    tx.forEach(function (t) { if (t.pg) { var c = byPg[t.pg] = byPg[t.pg] || {}; c[t.y] = (c[t.y] || 0) + 1; } });
+    tx.forEach(function (t) {
+      var c = t.pg && byPg[t.pg]; if (!c) return;
+      var top = Object.keys(c).sort(function (a, b) { return c[b] - c[a]; })[0] | 0;
+      if (t.y !== top && !(t.y === top + 1 && t.m === 1) && !(t.y === top - 1 && t.m === 12)) t.y = top;
+    });
     tx.forEach(function (t, i) {
       var p = tx[i - 1], n = tx[i + 1], ref = p || n;
       if (!ref) return;
       var d = t.y - ref.y, fits = d === 0 || (p && d === 1 && p.m === 12 && t.m === 1) || (p && d === -1 && p.m === 1 && t.m === 12) ||
                                   (!p && d === -1 && t.m === 12 && n.m === 1) || (!p && d === 1 && t.m === 1 && n.m === 12);
       if (p && n && p.y === n.y && t.y !== p.y) fits = false;
+      /* a new photo page may start in another year (a passbook page from a later year): its first line decides,
+         when the next line on that page agrees (inside one page a year change is an OCR misread: 3 / 5) */
+      if (!fits && p && t.pg !== p.pg && (!n || n.pg !== t.pg || n.y === t.y)) fits = true;
       if (t.y > maxY) fits = false;
       if (!fits && ref.y <= maxY) t.y = ref.y;
       /* the month misread too: the lines before and after are in one month and the day fits between them */
@@ -218,6 +258,14 @@
     }
     var fw = run(tx), bw = run(tx.slice().reverse());
     var useBw = bw.hits > fw.hits, r = useBw ? bw.res.slice().reverse() : fw.res, how = {};
+    /* a Credit / Debit column the header did not give (OCR misread it): learnt from the lines the balances confirmed */
+    var seen = { CR: [], DR: [] };
+    tx.forEach(function (t, i) { var a = r[i].kind && t.cands.filter(function (c) { return Math.abs(c.v - r[i].amt) < 0.005; })[0]; if (a) seen[r[i].kind].push(a.x); });
+    var mid = function (l) { l = l.slice().sort(function (x, y) { return x - y; }); return l[l.length >> 1]; };
+    if (seen.CR.length >= 2 && seen.DR.length >= 2 && Math.abs(mid(seen.CR) - mid(seen.DR)) > 40) {
+      var learnt = { cr: cols && cols.cr != null && cols.dr != null ? cols.cr : mid(seen.CR), dr: cols && cols.cr != null && cols.dr != null ? cols.dr : mid(seen.DR), bal: cols ? cols.bal : null };
+      cols = learnt;
+    } else if (cols && (cols.cr == null || cols.dr == null)) cols = null;   /* one column only: it cannot say credit or debit */
     tx.forEach(function (t, i) {
       var k = r[i].kind, a = r[i].amt;
       if (r[i].bal != null && r[i].bal !== t.bal) { t.bal = r[i].bal; t.balFixed = true; }
@@ -256,7 +304,7 @@
     });
     return Object.keys(by).sort().map(function (k) { return by[k]; });
   }
-  window.__mcBank = { parse: parse, summary: summary, date: date, amount: amount };   /* for tests */
+  window.__mcBank = { parse: parse, summary: summary, date: date, amount: amount, prep: function (im, f, r) { return prep(im, f, r); } };   /* for tests */
 
   /* ---------------- reading files ---------------- */
   var loaded = {};
@@ -365,44 +413,127 @@
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) r.readAsArrayBuffer(f); else r.readAsDataURL(f);
     }).then(function (data) {
       if (typeof data !== "string") return pdfLines(data, say, ask, thumbs);
-      return prep(data, thumbs).then(function (img) {
-        return ocr(img, say, f.name + ": reading (OCR)").then(function (lines) { free(img); return lines; }, function (e) { free(img); throw e; });
-      });
+      return photoLines(data, f.name, say, thumbs);
     });
   }
-  /* A phone photo of a printed statement: enlarge small photos, use the red channel (coloured / striped paper
-     turns white, black and blue print stays dark), then stretch the contrast. */
   /* iPhone Safari has a small total canvas memory: a used canvas is emptied at once, and big phone photos
      (12 MP) are made smaller first; otherwise the next photos come out blank and no text is read. */
   function free(c) { if (c && c.getContext) { c.width = 0; c.height = 0; } }
-  function prep(url, thumbs) {
-    return new Promise(function (ok) {
-      var im = new Image();
-      im.onload = function () {
-        var c;
-        try {
-          if (thumbs) {   /* a small copy for the preview, not the full photo */
-            var tk = Math.min(1, 1400 / Math.max(im.width, im.height)), t = document.createElement("canvas");
-            t.width = Math.round(im.width * tk); t.height = Math.round(im.height * tk);
-            t.getContext("2d").drawImage(im, 0, 0, t.width, t.height);
-            thumbs.push({ url: t.toDataURL("image/jpeg", 0.85), label: "" }); free(t);
-          }
-          var k = Math.min(3, 2400 / Math.max(im.width, im.height));   /* small photo enlarged, big phone photo made smaller: 2400 px */
-          c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-          var g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height);
-          var d = g.getImageData(0, 0, c.width, c.height), p = d.data, h = new Array(256).fill(0), i, n = p.length / 4;
-          for (i = 0; i < p.length; i += 4) h[p[i]]++;
-          var lo = 0, hi = 255, s = 0;
-          while (lo < 255 && (s += h[lo]) < n * 0.01) lo++;
-          s = 0; while (hi > 0 && (s += h[hi]) < n * 0.05) hi--;
-          if (hi - lo < 40) { lo = 0; hi = 255; }
-          for (i = 0; i < p.length; i += 4) { var v = Math.max(0, Math.min(255, (p[i] - lo) * 255 / (hi - lo))); p[i] = p[i + 1] = p[i + 2] = v; }
-          g.putImageData(d, 0, 0); d = p = null; im.src = ""; ok(c);
-        } catch (e) { free(c); ok(url); }
-      };
-      im.onerror = function () { ok(url); };
-      im.src = url;
+  function loadImg(url) {
+    return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = url; });
+  }
+  /* how much of a statement the OCR found: dates + amounts (a sideways or unreadable photo gives ~0) */
+  function score(lines) {
+    var d = 0, a = 0;
+    lines.forEach(function (l) {
+      var s = l.map(function (t) { return t.s; }).join(" ");
+      if (/\b\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}\b/.test(s)) d++;
+      a += (s.match(/\d[\d,]*[.,]\d\d\b/g) || []).length;
     });
+    return d * 2 + a;
+  }
+  /* A phone photo: read it as it is; when little is found, read it again with the light evened out
+     (bank passbooks: faint dot-matrix print on dotted paper) and turned sideways both ways, keep the best.
+     The way that worked is tried first for the next photo. */
+  var lastWay = null;
+  function photoLines(url, name, say, thumbs) {
+    return loadImg(url).then(function (im) {
+      if (!im) return ocr(url, say, name + ": reading (OCR)");
+      if (thumbs) {   /* a small copy for the preview, not the full photo */
+        try {
+          var tk = Math.min(1, 1400 / Math.max(im.width, im.height)), t = document.createElement("canvas");
+          t.width = Math.round(im.width * tk); t.height = Math.round(im.height * tk);
+          t.getContext("2d").drawImage(im, 0, 0, t.width, t.height);
+          thumbs.push({ url: t.toDataURL("image/jpeg", 0.85), label: "" }); free(t);
+        } catch (e) {}
+      }
+      var ways = [{ flat: false, rot: 0 }, { flat: true, rot: 0 }, { flat: true, rot: 90 }, { flat: true, rot: 270 }];
+      if (lastWay) ways = [lastWay].concat(ways.filter(function (w) { return w.flat !== lastWay.flat || w.rot !== lastWay.rot; }));
+      var best = null, bestS = -1, bestW = null, i = 0;
+      function next() {
+        if (i >= ways.length || bestS >= 12) { if (bestS >= 12) lastWay = bestW; im.src = ""; return best || []; }
+        var w = ways[i++], c = prep(im, w.flat, w.rot);
+        if (!c) return next();
+        return ocr(c, say, name + (i > 1 ? ": reading again (" + (w.rot ? "turned" : "clearer") + ")" : ": reading (OCR)")).then(function (lines) {
+          free(c);
+          var sc = score(lines);
+          if (sc > bestS) { best = lines; bestS = sc; bestW = w; }
+          return next();
+        }, function (e) { free(c); if (best) return next(); throw e; });
+      }
+      return next();
+    });
+  }
+  /* The photo for the OCR (2400 px; small photos enlarged, big phone photos made smaller), the red channel
+     (coloured / striped paper turns white, black and blue print stays dark), then the contrast stretched.
+     flat: first divide by the paper's own brightness around each point (shadows, light grey print). rot: 90 / 270. */
+  function prep(im, flat, rot) {
+    var c;
+    try {
+      var k = Math.min(3, (flat ? 3200 : 2400) / Math.max(im.width, im.height)), W = Math.round(im.width * k), H = Math.round(im.height * k);
+      c = document.createElement("canvas");
+      if (rot === 90 || rot === 270) { c.width = H; c.height = W; } else { c.width = W; c.height = H; }
+      var g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+      if (rot) { g.translate(c.width / 2, c.height / 2); g.rotate(-rot * Math.PI / 180); g.drawImage(im, -W / 2, -H / 2, W, H); g.setTransform(1, 0, 0, 1, 0, 0); }
+      else g.drawImage(im, 0, 0, W, H);
+      var w = c.width, hgt = c.height, d = g.getImageData(0, 0, w, hgt), p = d.data, n = w * hgt, i, x, y;
+      var v = new Float32Array(n);
+      for (i = 0; i < n; i++) v[i] = p[i * 4];
+      if (flat) {
+        /* a light 3x3 smoothing joins the dots of dot-matrix print into strokes */
+        var sm = new Float32Array(n);
+        for (y = 0; y < hgt; y++) for (x = 0; x < w; x++) {
+          var acc = 0, m9 = 0;
+          for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+            var yy = y + dy, xx = x + dx;
+            if (yy >= 0 && yy < hgt && xx >= 0 && xx < w) { var wt = (dx && dy) ? 1 : (dx || dy) ? 2 : 4; acc += v[yy * w + xx] * wt; m9 += wt; }
+          }
+          sm[y * w + x] = acc / m9;
+        }
+        v = sm; sm = null;
+        /* the paper brightness: the brightest point of each 8x8 block, smoothed, read back with bilinear steps */
+        var B = 8, bw = Math.ceil(w / B), bh = Math.ceil(hgt / B), bg = new Float32Array(bw * bh), bx, by;
+        for (y = 0; y < hgt; y++) for (x = 0; x < w; x++) { var j = ((y / B) | 0) * bw + ((x / B) | 0); if (v[y * w + x] > bg[j]) bg[j] = v[y * w + x]; }
+        var tmp = new Float32Array(bw * bh), R = 3, pass, s2, cnt;
+        for (pass = 0; pass < 2; pass++) {
+          for (by = 0; by < bh; by++) for (bx = 0; bx < bw; bx++) {   /* max over a 3x3 block area, then a box blur */
+            s2 = 0;
+            for (y = Math.max(0, by - 1); y <= Math.min(bh - 1, by + 1); y++) for (x = Math.max(0, bx - 1); x <= Math.min(bw - 1, bx + 1); x++) s2 = Math.max(s2, bg[y * bw + x]);
+            tmp[by * bw + bx] = s2;
+          }
+          bg.set(tmp);
+        }
+        for (pass = 0; pass < 3; pass++) {
+          for (by = 0; by < bh; by++) for (bx = 0; bx < bw; bx++) {
+            s2 = 0; cnt = 0;
+            for (y = Math.max(0, by - R); y <= Math.min(bh - 1, by + R); y++) for (x = Math.max(0, bx - R); x <= Math.min(bw - 1, bx + R); x++) { s2 += bg[y * bw + x]; cnt++; }
+            tmp[by * bw + bx] = s2 / cnt;
+          }
+          bg.set(tmp);
+        }
+        /* outside the paper (a dark table around the passbook): white, or it turns into grey noise */
+        var srt = Array.prototype.slice.call(bg).sort(function (x, y) { return x - y; }), dark = srt[Math.floor(srt.length * 0.9)] * 0.75;
+        for (y = 0; y < hgt; y++) {
+          var fy = Math.min(bh - 1, Math.max(0, y / B - 0.5)), y0 = fy | 0, y1 = Math.min(bh - 1, y0 + 1), ty = fy - y0;
+          for (x = 0; x < w; x++) {
+            var fx = Math.min(bw - 1, Math.max(0, x / B - 0.5)), x0 = fx | 0, x1 = Math.min(bw - 1, x0 + 1), tx = fx - x0;
+            var b0 = bg[y0 * bw + x0] * (1 - tx) + bg[y0 * bw + x1] * tx, b1 = bg[y1 * bw + x0] * (1 - tx) + bg[y1 * bw + x1] * tx;
+            var b = b0 * (1 - ty) + b1 * ty;
+            v[y * w + x] = b < dark ? 255 : Math.min(255, v[y * w + x] / Math.max(1, b) * 255);
+          }
+        }
+        bg = tmp = null;
+      }
+      var h = new Array(256).fill(0), lo = 0, hi = 255, s = 0;
+      for (i = 0; i < n; i++) h[v[i] | 0]++;
+      var loP = flat ? 0.02 : 0.01, hiP = flat ? 0.5 : 0.05;
+      while (lo < 255 && (s += h[lo]) < n * loP) lo++;
+      s = 0; while (hi > 0 && (s += h[hi]) < n * hiP) hi--;
+      if (hi - lo < 40) { lo = 0; hi = 255; }
+      for (i = 0; i < n; i++) { var q = Math.max(0, Math.min(255, (v[i] - lo) * 255 / (hi - lo))); p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = q; }
+      g.putImageData(d, 0, 0); d = p = v = null;
+      return c;
+    } catch (e) { free(c); return null; }
   }
 
   /* ---------------- the tab ---------------- */
@@ -485,7 +616,7 @@
       if (fa != null && fb != null && fa !== fb) return desc ? fb - fa : fa - fb;
       return nat(a.name, b.name);
     });
-    var lines = []; kept.forEach(function (pg) { lines = lines.concat(pg.lines); });
+    var lines = []; kept.forEach(function (pg, k) { pg.lines.forEach(function (l) { l.pg = k + 1; }); lines = lines.concat(pg.lines); });   /* pg: which photo */
     var label = kept.length + " photo pages" + (pages.length > kept.length ? " (" + (pages.length - kept.length) + " repeated page left out)" : "");
     return { all: [lines].concat(rest), names: [label].concat(restNames) };
   }
