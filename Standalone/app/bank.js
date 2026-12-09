@@ -320,8 +320,8 @@
     c.width = vp.width; c.height = vp.height;
     var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
     return pg.render({ canvasContext: g, viewport: vp }).promise.then(function () {
-      thumbs.push({ url: c.toDataURL("image/jpeg", 0.85), label: "page " + n + (total > 1 ? " of " + total : "") });
-    }, function () {});
+      thumbs.push({ url: c.toDataURL("image/jpeg", 0.85), label: "page " + n + (total > 1 ? " of " + total : "") }); free(c);
+    }, function () { free(c); });
   }
   /* "12/01/2026 SALARY" in one item -> separate tokens (positions spread over the item) */
   function splitWords(lines) {
@@ -355,7 +355,7 @@
     var vp = pg.getViewport({ scale: 2.5 }), c = document.createElement("canvas");
     c.width = vp.width; c.height = vp.height;
     return pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise.then(function () {
-      return ocr(c, say, "Scanned page " + n + " of " + total + ": reading (OCR)");
+      return ocr(c, say, "Scanned page " + n + " of " + total + ": reading (OCR)").then(function (l) { free(c); return l; }, function (e) { free(c); throw e; });
     });
   }
   function readFile(f, say, ask, thumbs) {
@@ -365,19 +365,30 @@
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) r.readAsArrayBuffer(f); else r.readAsDataURL(f);
     }).then(function (data) {
       if (typeof data !== "string") return pdfLines(data, say, ask, thumbs);
-      if (thumbs) thumbs.push({ url: data, label: "" });
-      return prep(data).then(function (img) { return ocr(img, say, f.name + ": reading (OCR)"); });
+      return prep(data, thumbs).then(function (img) {
+        return ocr(img, say, f.name + ": reading (OCR)").then(function (lines) { free(img); return lines; }, function (e) { free(img); throw e; });
+      });
     });
   }
   /* A phone photo of a printed statement: enlarge small photos, use the red channel (coloured / striped paper
      turns white, black and blue print stays dark), then stretch the contrast. */
-  function prep(url) {
+  /* iPhone Safari has a small total canvas memory: a used canvas is emptied at once, and big phone photos
+     (12 MP) are made smaller first; otherwise the next photos come out blank and no text is read. */
+  function free(c) { if (c && c.getContext) { c.width = 0; c.height = 0; } }
+  function prep(url, thumbs) {
     return new Promise(function (ok) {
       var im = new Image();
       im.onload = function () {
+        var c;
         try {
-          var k = Math.min(3, Math.max(1, 2400 / Math.max(im.width, im.height)));
-          var c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+          if (thumbs) {   /* a small copy for the preview, not the full photo */
+            var tk = Math.min(1, 1400 / Math.max(im.width, im.height)), t = document.createElement("canvas");
+            t.width = Math.round(im.width * tk); t.height = Math.round(im.height * tk);
+            t.getContext("2d").drawImage(im, 0, 0, t.width, t.height);
+            thumbs.push({ url: t.toDataURL("image/jpeg", 0.85), label: "" }); free(t);
+          }
+          var k = Math.min(3, 2400 / Math.max(im.width, im.height));   /* small photo enlarged, big phone photo made smaller: 2400 px */
+          c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
           var g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height);
           var d = g.getImageData(0, 0, c.width, c.height), p = d.data, h = new Array(256).fill(0), i, n = p.length / 4;
           for (i = 0; i < p.length; i += 4) h[p[i]]++;
@@ -386,8 +397,8 @@
           s = 0; while (hi > 0 && (s += h[hi]) < n * 0.05) hi--;
           if (hi - lo < 40) { lo = 0; hi = 255; }
           for (i = 0; i < p.length; i += 4) { var v = Math.max(0, Math.min(255, (p[i] - lo) * 255 / (hi - lo))); p[i] = p[i + 1] = p[i + 2] = v; }
-          g.putImageData(d, 0, 0); ok(c);
-        } catch (e) { ok(url); }
+          g.putImageData(d, 0, 0); d = p = null; im.src = ""; ok(c);
+        } catch (e) { free(c); ok(url); }
       };
       im.onerror = function () { ok(url); };
       im.src = url;
