@@ -1035,7 +1035,7 @@
     }
     var ym = function (k) { var y = Math.floor((k - 1) / 12); return { y: y, m: k - y * 12 }; };
     if (last) {
-      /* the last N calendar months; a month not in the uploaded pages says "No data" and is not in the average.
+      /* the last N calendar months; a month not in the uploaded pages shows "-" and is not in the average.
          The last month is left out when the statement ends before that month ends (owner), unless staff tick it in */
       var top = partialMonth(r) && !state.withPart ? hi - 1 : hi;
       for (var q = top; q > top - last; q--) { var a = ym(q); out.push({ y: a.y, m: a.m, total: by[q] || 0, nodata: !!(gap[q] || q < lo) }); }
@@ -1114,7 +1114,7 @@
     y += TH;
     rows.forEach(function (r) {
       txt(mlabel(r.y, r.m), (x + split) / 2, y + TR / 2, "center");
-      if (r.nodata) txt("No data", split + (x + w - split) / 2, y + TR / 2, "center", "#888", "italic 16px Arial, sans-serif");
+      if (r.nodata) txt("-", split + (x + w - split) / 2, y + TR / 2, "center", "#111", "16px Arial, sans-serif");
       else txt(money(r.total), split + (x + w - split) / 2, y + TR / 2, "center", "#111", "16px Arial, sans-serif");
       g.strokeRect(x + .5, y + .5, w, TR); line(split + .5, y, split + .5, y + TR); y += TR;
     });
@@ -1242,7 +1242,7 @@
     [["Name", info.name], ["Bank", info.bank], ["Branch", info.branch], ["Acc type", info.type], ["Acc no", info.acc]].forEach(function (f) { if (f[1]) t.push(f[0] + ": " + String(f[1]).toUpperCase()); });
     t.push("", "Last " + n + " months total: Rs " + money(total),
            (nd < n ? "Average of " + nd + " month" + (nd === 1 ? "" : "s") + " with data" : "Last " + n + " months average") + ": Rs " + money(nd ? total / nd : 0), "");
-    rows.forEach(function (r) { t.push(mlabel(r.y, r.m) + "  -  " + (r.nodata ? "No data" : "Rs " + money(r.total))); });
+    rows.forEach(function (r) { t.push(mlabel(r.y, r.m) + "  -  " + (r.nodata ? "-" : "Rs " + money(r.total))); });
     if (ex && ex.length) {
       t.push("", "Not included in the totals:");
       ex.forEach(function (x) { t.push(dstr(x) + "  " + x.text + "  Rs " + money(x.amt) + "  (" + why(x) + ")"); });
@@ -1326,7 +1326,7 @@
     var sumT = el("table", { className: "bkSt" }, [
       el("thead", {}, [el("tr", {}, [el("th", { text: "Month" }), el("th", { className: "n", text: "Credits (Rs)" })])]),
       el("tbody", {}, d.sums.map(function (s) {
-        return el("tr", {}, s.nodata ? [el("td", { text: mlabel(s.y, s.m), style: "white-space:nowrap" }), el("td", { className: "n", text: "No data", style: "color:#888;font-style:italic" })] :
+        return el("tr", {}, s.nodata ? [el("td", { text: mlabel(s.y, s.m), style: "white-space:nowrap" }), el("td", { className: "n", text: "-" })] :
           [el("td", { text: mlabel(s.y, s.m), style: "white-space:nowrap" }), el("td", { className: "n", text: money(s.total) })]);
       })),
       el("tfoot", {}, [
