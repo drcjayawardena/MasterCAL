@@ -844,6 +844,7 @@ table{ width:100%; border-collapse:collapse; table-layout:fixed; }
 
 /* Valuations: CR book scan */
 .vcCr{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 12px; }
+.vcCr.vcDrop{ outline:3px dashed #1f6b3a; outline-offset:4px; border-radius:12px; background:#eef7f0; }
 .vcCrBtn{ height:38px; padding:0 18px; border:1px solid var(--brand); border-radius:8px; background:#fff; color:var(--brand);
   font-weight:700; font-size:14px; cursor:pointer; }
 .vcCrBtn:disabled{ opacity:.6; cursor:wait; }

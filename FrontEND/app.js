@@ -4696,8 +4696,7 @@ function setupCrScan() {
   btn.addEventListener("click", function () {
     vcAskGrade("Choose the grade, then the CR photo.", function (g) { crGrade = g; file.value = ""; file.click(); });
   });
-  file.addEventListener("change", function () {
-    const f = file.files && file.files[0];
+  const scanFile = function (f) {
     if (!f) return;
     if (prevUrl && /^blob:/.test(prevUrl)) URL.revokeObjectURL(prevUrl);
     prevUrl = URL.createObjectURL(f); prevPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
@@ -4758,7 +4757,47 @@ function setupCrScan() {
         say(escapeHtml((e && e.message) || "Could not read the CR book. Please try again."), true);
       })
       .then(function () { btn.disabled = false; formLock(false); });
+  };
+  file.addEventListener("change", function () { scanFile(file.files && file.files[0]); });
+  /* a CR photo straight from WhatsApp, without saving it first (owner): copy it there and press Ctrl+V on the Market tab,
+     or drag it onto "Scan CR book". The grade is asked first, as with the button. */
+  const panel = document.getElementById("vcheckPanel"), box = btn.closest(".vcCr") || btn.parentNode;
+  const crOk = function (f) { return f && (/^image\//.test(f.type) || f.type === "application/pdf" || /\.(jpe?g|png|webp|heic|pdf)$/i.test(f.name || "")); };
+  const takeFile = function (f) {
+    if (!crOk(f)) { prevUrl = ""; say("❌ That is not a photo or PDF of a CR book.", true); return; }
+    if (btn.disabled || document.querySelector(".vcAsk")) return;   /* a CR is being read, or the grade is being asked */
+    vcAskGrade("Choose the grade for this CR photo.", function (g) { crGrade = g; scanFile(f); });
+  };
+  const firstFile = function (dt) {
+    const fs = dt && dt.files ? Array.prototype.slice.call(dt.files) : [];
+    if (fs.length) return fs[0];
+    const it = dt && dt.items ? Array.prototype.slice.call(dt.items).filter(function (i) { return i.kind === "file"; })[0] : null;
+    return it ? it.getAsFile() : null;
+  };
+  document.addEventListener("paste", function (e) {
+    if (!panel || panel.hidden || !panel.offsetParent) return;   /* only on the Market tab */
+    const f = firstFile(e.clipboardData);
+    if (!f) return;   /* plain text: pasted as usual */
+    e.preventDefault();
+    takeFile(f);
   });
+  const hasFile = function (e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0; };
+  if (panel) {
+    panel.addEventListener("dragover", function (e) {   /* a file dropped anywhere on the tab is not opened by the browser */
+      if (!hasFile(e)) return;
+      e.preventDefault();
+      const on = box.contains(e.target);
+      e.dataTransfer.dropEffect = on ? "copy" : "none";
+      box.classList.toggle("vcDrop", on);
+    });
+    panel.addEventListener("dragleave", function (e) { if (!box.contains(e.relatedTarget)) box.classList.remove("vcDrop"); });
+    panel.addEventListener("drop", function (e) {
+      if (!hasFile(e)) return;
+      e.preventDefault();
+      box.classList.remove("vcDrop");
+      if (box.contains(e.target)) takeFile(firstFile(e.dataTransfer));
+    });
+  }
 }
 
 

@@ -545,9 +545,42 @@
   var panel = document.getElementById("bankPanel");
   if (!panel) return;
   var state = { busy: false, msg: "", files: [], res: null, info: {}, last: "6", prev: [] };
+  /* statement photos straight from WhatsApp, without saving them first (owner): copy and press Ctrl+V on the Bank tab,
+     or drag them onto the first card. The months are asked first, as with the button. */
+  function dtFiles(dt) {
+    var fs = dt && dt.files && dt.files.length ? Array.prototype.slice.call(dt.files) :
+      (dt && dt.items ? Array.prototype.slice.call(dt.items).filter(function (i) { return i.kind === "file"; }).map(function (i) { return i.getAsFile(); }) : []);
+    return fs.filter(function (f) { return f && (/^image\//.test(f.type) || f.type === "application/pdf" || /\.(pdf|jpe?g|png|webp)$/i.test(f.name || "")); });
+  }
+  function takeFiles(fs) {
+    if (!fs.length || state.busy || document.querySelector(".bkAsk")) return;
+    askMonths(function () { go(fs); });
+  }
+  document.addEventListener("paste", function (e) {
+    if (!panel.offsetParent) return;   /* only on the Bank tab */
+    var fs = dtFiles(e.clipboardData);
+    if (!fs.length) return;
+    e.preventDefault(); takeFiles(fs);
+  });
+  function hasFile(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0; }
+  function onCard(t) { var c = t && t.closest ? t.closest(".bkCard") : null; return c && c === panel.firstChild ? c : null; }
+  panel.addEventListener("dragover", function (e) {
+    if (!hasFile(e)) return;
+    e.preventDefault();
+    var c = onCard(e.target); e.dataTransfer.dropEffect = c ? "copy" : "none";
+    if (panel.firstChild) panel.firstChild.classList.toggle("bkDrop", !!c);
+  });
+  panel.addEventListener("dragleave", function (e) { if (panel.firstChild && !panel.firstChild.contains(e.relatedTarget)) panel.firstChild.classList.remove("bkDrop"); });
+  panel.addEventListener("drop", function (e) {
+    if (!hasFile(e)) return;
+    e.preventDefault();
+    if (panel.firstChild) panel.firstChild.classList.remove("bkDrop");
+    if (onCard(e.target)) takeFiles(dtFiles(e.dataTransfer));
+  });
   var css = document.createElement("style");
   css.textContent =
     "#bankPanel .bkCard{background:#fff;border:1px solid #d5dbe3;border-radius:10px;padding:14px;margin-bottom:12px}" +
+    "#bankPanel .bkCard.bkDrop{outline:3px dashed #1c5e3a;outline-offset:3px;background:#eef7f0}" +
     "#bankPanel h2{margin:0 0 4px;font-size:18px;color:#1c5e3a}#bankPanel .bkNote{font-size:13px;color:#556;margin:0 0 10px}" +
     "#bankPanel .bkPick{display:flex;flex-wrap:wrap;gap:10px;align-items:center}" +
     "#bankPanel .bkBtn{display:inline-block;background:#1c5e3a;color:#fff;border:0;border-radius:8px;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer}" +
@@ -777,6 +810,7 @@
     panel.appendChild(el("div", { className: "bkCard" }, [
       el("h2", { text: "🏦 Bank statement — monthly credits" }),
       el("p", { className: "bkNote", text: "Choose the bank statement (PDF, or a photo / scan). You can choose several files. " +
+        "From WhatsApp: copy the photo and press Ctrl+V here, or drag it onto this box. " +
         "🔒 The statement is read on this device only — it is not uploaded or saved." }),
       el("div", { className: "bkPick" }, [inp,
         el("button", { type: "button", className: "bkBtn", disabled: state.busy, text: state.busy ? "Reading…" : "📄 Choose statement", on: ["click", function () { askMonths(function () { inp.click(); }); }] }),
