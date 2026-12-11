@@ -795,7 +795,7 @@
   /* asked before the statement is chosen (owner): the statement card and the report then use that many months */
   function askMonths(then) {
     var ov, sel = el("select", { className: "bkAskSel" }, [["", "Select"], ["3", "Last 3 months"], ["6", "Last 6 months"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
-    var ok = el("button", { type: "button", className: "bkBtn", text: "Continue", disabled: true, on: ["click", function () { if (!sel.value) return; state.last = sel.value; ov.remove(); then(); }] });
+    var ok = el("button", { type: "button", className: "bkBtn", text: "Continue", disabled: true, on: ["click", function () { if (!sel.value) return; state.last = state.asked = sel.value; ov.remove(); then(); }] });
     sel.addEventListener("change", function () { ok.disabled = !sel.value; });
     ov = el("div", { className: "bkAsk" }, [el("div", { className: "bkAskBox" }, [
       el("h3", { text: "How many months do you want?" }), sel,
@@ -1353,6 +1353,9 @@
   /* steps 6–7: the statement rebuilt for the last 3 / 6 months (date order, values worked out from the balances marked),
      and the credit summary taken from it */
   function nMonths() { return state.last === "3" ? 3 : 6; }
+  /* the months are chosen in the question before the statement (owner); when 6 were chosen, the report can be
+     switched to the last 3 months (and back) afterwards, without reading the statement again. 3 chosen: fixed. */
+  function canSwitch() { return state.asked === "6"; }
   function stmtData(r) {
     var months = monthRows(r, nMonths()).slice().reverse(), keep = {};
     months.forEach(function (m) { keep[m.y * 12 + m.m] = 1; });
@@ -1381,7 +1384,8 @@
   function monthPick() {
     var sel = el("select", { style: "height:38px;padding:0 10px;border:1px solid #c9d1db;border-radius:6px;font-size:14px;font-weight:700;color:#1c5e3a;background:#fff" },
       [["3", "Last 3 months"], ["6", "Last 6 months"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
-    sel.value = String(nMonths()); sel.disabled = true;   /* chosen in the question before the statement (owner) */
+    sel.value = String(nMonths()); sel.disabled = !canSwitch();
+    sel.addEventListener("change", function () { state.last = sel.value; render(); });
     return sel;
   }
   function statementCard(r) {
@@ -1453,7 +1457,7 @@
       return el("label", { className: "bkF" }, [el("span", {}, [document.createTextNode(label + " "), tag]), e]);
     }
     var lastSel = el("select", {}, [["3", "Last 3 months"], ["6", "Last 6 months"]].map(function (o) { return el("option", { value: o[0], text: o[1] }); }));
-    lastSel.value = String(nMonths()); lastSel.disabled = true;   /* chosen in the question before the statement (owner) */
+    lastSel.value = String(nMonths()); lastSel.disabled = !canSwitch();
     lastSel.addEventListener("change", function () { state.last = lastSel.value; render(); });
     var prev = el("div", { className: "bkPrev" }), msg = el("div", { className: "bkMsg" });
     function rows() { return monthRows(r, nMonths()); }
