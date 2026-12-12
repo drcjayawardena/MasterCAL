@@ -3237,6 +3237,8 @@ function vcShowValuation(out) {
                                     : 'Median of the ' + v.n + ' ' + v.parts[0][0] + ' ad prices only.') + riyaTip +
     (v.lo ? '<span class="vcRange">Most ads: <b>' + vcRs(v.lo) + ' – ' + vcRs(v.hi) + '</b> (the middle half of the ad prices)</span>' : '') +
     vcCtyNote() + '</small></details></div>');
+  /* once the estimated market value is shown, the Valuation grade can be changed, also after a CR scan (owner) */
+  vcGradeLock(false);
   vcShowGrade(out);
 }
 
