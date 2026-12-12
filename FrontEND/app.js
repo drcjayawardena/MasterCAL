@@ -646,7 +646,8 @@ function collectInputData() {
     period:         value("period"),
     scheduleType:   value("scheduleType"),
     /* Valuation & Exposure (Standalone 4W): CALCULATOR_TEMPLATE D3 / D4; undefined elsewhere (not sent) */
-    valuation:      document.getElementById("cfValuation") ? value("cfValuation") : undefined
+    valuation:      document.getElementById("cfValuation") ? value("cfValuation") : undefined,
+    maxExp:         document.getElementById("maxExposure") ? value("maxExposure") : undefined
   };
 }
 
@@ -663,38 +664,33 @@ function setupVal4W() {
   /* folded as VALUATION (owner); the heading shows the maximum facility value */
   const html = '<details class="v4wFold" id="v4wFold"><summary><span>VALUATION</span><b id="v4wSum"></b></summary>' +
     '<div class="field v4w"><label id="lblCfValuation">CF VALUATION</label><input id="cfValuation" type="text" inputmode="decimal"></div>' +
-    '<div class="field v4w"><label id="lblMaxExposure">MAXXIMUM EXPOSURE ( % )</label><input id="maxExposure" type="text" readonly tabindex="-1" class="tw-readonly" title="From the product type"></div>' +
+    '<div class="field v4w"><label id="lblMaxExposure">MAXXIMUM EXPOSURE ( % )</label><input id="maxExposure" type="number" inputmode="decimal"></div>' +
     '<div class="field v4w"><label id="lblMaxFacility">MAXXIMUM FACILITY VALUE</label><input id="maxFacility" type="text" readonly tabindex="-1" class="tw-readonly"></div></details>';
   after.insertAdjacentHTML("afterend", html);
   mcMoney(document.getElementById("cfValuation"));
   mcMoney(document.getElementById("maxFacility"));
-  ["cfValuation"].forEach(function (id) {
+  ["cfValuation", "maxExposure"].forEach(function (id) {
     const el = document.getElementById(id);
     el.addEventListener("input", function () { clearTimeout(saveTimer); saveTimer = setTimeout(saveInputs, 150); });
     el.addEventListener("change", function () { clearTimeout(saveTimer); saveInputs(); });
   });
   /* folding VALUATION clears it (owner): the three boxes go blank and the calculation runs without a valuation */
   document.getElementById("v4wFold").addEventListener("toggle", function () {
-    if (this.open) { showVal4W(v4wLast); return; }   /* the product's maximum exposure shows at once */
-    const had = value("cfValuation");
+    if (this.open) return;
+    const had = value("cfValuation") || value("maxExposure");
     ["cfValuation", "maxExposure", "maxFacility"].forEach(function (id) { document.getElementById(id).value = ""; });
     document.getElementById("v4wSum").textContent = "";
     this.classList.remove("over");
     if (had) { clearTimeout(saveTimer); saveInputs(); }
   });
 }
-var v4wLast = null;
 function showVal4W(o) {
   if (!o || !document.getElementById("cfValuation")) return;
-  v4wLast = o;
   const ok = function (v) { return v != null && String(v).trim() !== "" && !isSheetError(v); };
   const set = function (id, v) { const el = document.getElementById(id); if (el && ok(v)) lblSet(el, v); };
   set("lblCfValuation", o.valLabel);
   set("lblMaxExposure", o.maxExpLabel);
   set("lblMaxFacility", o.maxFacLabel);
-  /* MAXIMUM EXPOSURE comes from the product type (owner); blank while VALUATION is folded */
-  const fold0 = document.getElementById("v4wFold"), mx = document.getElementById("maxExposure");
-  if (mx) mx.value = fold0 && fold0.open && ok(o.prodMaxExp) ? String(o.prodMaxExp).trim() : "";
   const mf = document.getElementById("maxFacility");
   const n = qNum(o.maxFacility);
   if (mf) mf.value = n ? String(n) : "";
