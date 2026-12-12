@@ -3284,7 +3284,7 @@ function vcLoadGrades(fresh) {   /* fresh: even if fetched in the last minute */
 }
 function vcShowGrade(out) {
   if (!out) return;
-  const old = out.querySelector("#vcGradeBox"); if (old) old.remove();
+  ["#vcGradeBox", "#vcExpBox"].forEach(function (id) { const old = out.querySelector(id); if (old) old.remove(); });
   const v = vcValuation(), mv = out.querySelector("#vcValBox");
   if (!v || !mv) return;
   const sel = document.getElementById("vcValGrade"), g = sel ? sel.value : "", r = VC_VAL_GRADES[g];
@@ -3295,11 +3295,11 @@ function vcShowGrade(out) {
     /* folded (owner): the heading and the amount; tap to see the grade and how it is worked out */
     ? '<div class="vcCo vcGr" id="vcGradeBox"><details class="vcGrD"><summary><span>External valuation</span><b>' + vcRs(val) + '</b></summary>' +
       '<small>Grade ' + g + ' (' + pct + ') · Estimated market value ' + vcRs(v.value) + ' × ' + pct + '.' +
-      (co ? ' The valuation guide amount is shown separately above.' : '') + '</small></details>' +
-      (ex ? '<details class="vcGrD vcExp"><summary><span>Maximum exposure</span><b>' + vcRs(down(val * ex)) + '</b></summary>' +
+      (co ? ' The valuation guide amount is shown separately above.' : '') + '</small></details></div>' +
+      /* its own box and colour (owner) */
+      (ex ? '<div class="vcCo vcExpBox" id="vcExpBox"><details class="vcGrD vcExp"><summary><span>Maximum exposure</span><b>' + vcRs(down(val * ex)) + '</b></summary>' +
             '<small>Grade ' + g + ' (' + exPct + ') · ' + exPct + ' of the external valuation ' + vcRs(val) + '.' +
-            (guide ? ' On the valuation guide amount ' + vcRs(guide) + ': <b>' + vcRs(down(guide * ex)) + '</b>.' : '') + '</small></details>' : '') +
-      '</div>'
+            (guide ? ' On the valuation guide amount ' + vcRs(guide) + ': <b>' + vcRs(down(guide * ex)) + '</b>.' : '') + '</small></details></div>' : '')
     : '<div class="vcCo vcGr none" id="vcGradeBox"><div><span>External valuation by grade</span><b>Select the Valuation grade (A–Z) above</b></div></div>';
   /* order (owner): 1. Estimated market value  2. External valuation  3. Maximum exposure */
   mv.insertAdjacentHTML("afterend", html);

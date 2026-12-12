@@ -1069,3 +1069,7 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
   .vcValD > summary span, .vcGrD > summary span{ font-size:13px; }
   .vcValD > summary b, .vcGrD > summary b{ font-size:19px; }
 }
+/* Maximum exposure: its own box, in red (owner), apart from the purple External valuation box */
+.vcCo.vcExpBox{ background:#fdeeee; border-color:#efbcbc; }
+.vcCo.vcExpBox .vcExp{ margin-top:0; padding-top:0; border-top:0; }
+.vcGrD.vcExp > summary span::before{ color:#b3261e; }
