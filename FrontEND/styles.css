@@ -1073,3 +1073,13 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .vcCo.vcExpBox{ background:#fdeeee; border-color:#efbcbc; }
 .vcCo.vcExpBox .vcExp{ margin-top:0; padding-top:0; border-top:0; }
 .vcGrD.vcExp > summary span::before{ color:#b3261e; }
+/* 4W (Standalone): CF VALUATION / MAXIMUM EXPOSURE / MAXIMUM FACILITY VALUE folded as VALUATION (owner) */
+.v4wFold{ border-bottom:1px solid var(--line, #e3e7ec); }
+.v4wFold > summary{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 0; cursor:pointer; list-style:none;
+  font-weight:700; font-size:13px; letter-spacing:.04em; color:var(--muted, #5b6b7b); }
+.v4wFold > summary::-webkit-details-marker{ display:none; }
+.v4wFold > summary span::before{ content:"▸ "; color:var(--brand, #1c5e3a); }
+.v4wFold[open] > summary span::before{ content:"▾ "; }
+.v4wFold > summary b{ font-size:13px; color:var(--ink, #223); letter-spacing:0; }
+.v4wFold.over > summary, .v4wFold.over > summary b{ color:#d71920; }
+.v4wFold[open] > summary b{ display:none; }

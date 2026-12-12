@@ -661,10 +661,11 @@ function setupVal4W() {
   const pt = document.getElementById("productType");
   const after = pt && pt.closest(".field");
   if (!MC_STANDALONE || !after || document.getElementById("cfValuation")) return;
-  const html =
+  /* folded as VALUATION (owner); the heading shows the maximum facility value */
+  const html = '<details class="v4wFold" id="v4wFold"><summary><span>VALUATION</span><b id="v4wSum"></b></summary>' +
     '<div class="field v4w"><label id="lblCfValuation">CF VALUATION</label><input id="cfValuation" type="text" inputmode="decimal"></div>' +
     '<div class="field v4w"><label id="lblMaxExposure">MAXXIMUM EXPOSURE ( % )</label><input id="maxExposure" type="number" inputmode="decimal"></div>' +
-    '<div class="field v4w"><label id="lblMaxFacility">MAXXIMUM FACILITY VALUE</label><input id="maxFacility" type="text" readonly tabindex="-1" class="tw-readonly"></div>';
+    '<div class="field v4w"><label id="lblMaxFacility">MAXXIMUM FACILITY VALUE</label><input id="maxFacility" type="text" readonly tabindex="-1" class="tw-readonly"></div></details>';
   after.insertAdjacentHTML("afterend", html);
   mcMoney(document.getElementById("cfValuation"));
   mcMoney(document.getElementById("maxFacility"));
@@ -687,6 +688,9 @@ function showVal4W(o) {
   /* above the maximum: the CF VALUATION and FACILITY AMOUNT labels in red (like 3W / BIKE) */
   const fa = qNum(value("facilityAmount")), over = !!(fa && n && fa > n);
   ["lblCfValuation", "lblFacilityAmount"].forEach(function (id) { const l = document.getElementById(id); if (l) l.classList.toggle("ltvOverLbl", over); });
+  const sum = document.getElementById("v4wSum"), fold = document.getElementById("v4wFold");
+  if (sum) sum.textContent = n ? "Max facility " + mcFmtMoney(n) : "";
+  if (fold) fold.classList.toggle("over", over);
 }
 
 
