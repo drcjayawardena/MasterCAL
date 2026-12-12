@@ -154,8 +154,28 @@
         charges: b.slice(0, 14).map(r => [r[9], r[10], r[11]])
       };
     }
+    /* MAXIMUM EXPOSURE of the chosen product (D1): the product table AY:BA, column BA (Admin > Rates & Charges), as a % */
+    function productMaxExp() {
+      const pt = String(dispCell(sh, 1, 4) || "").trim(); if (!pt) return "";
+      for (let r = 3; r <= BOUND; r++) {
+        const name = String(dispCell(sh, r, colToNum("AY")) || "").trim();
+        if (!name) break;
+        if (name !== pt) continue;
+        const raw = eng.get(sh, "BA" + r), n = typeof raw === "number" ? raw : parseFloat(String(raw == null ? "" : raw));
+        return isFinite(n) ? String(Math.round(n * 1e6) / 1e4) : "";   /* 0.6 -> "60" */
+      }
+      return "";
+    }
+    /* D4 follows the product (owner): written from the product table while a CF VALUATION is entered, else blank */
+    function syncMaxExp() {
+      const want = String(dispCell(sh, 3, 4) || "").trim() !== "" ? productMaxExp() : "";
+      const have = String(dispCell(sh, 4, 4) || "").trim();
+      if (have !== want) { setValue(sh, "D4", want); return true; }
+      return false;
+    }
     function outputsFrom(b) {
       const o = outputsLiteFrom(b); o.labels = b.slice(4, 10).map(r => r[0]);
+      o.prodMaxExp = productMaxExp();
       /* Valuation & Exposure (4W, Standalone): A3 label, A4 label, E3 label, E4 max facility value */
       o.valLabel = b[2][0]; o.maxExpLabel = b[3][0]; o.maxFacLabel = b[2][4]; o.maxFacility = b[3][4];
       return o;
@@ -201,6 +221,7 @@
     A.saveProductType = function (pt) {
       setValue(sh, CFG.IN_PRODUCT_TYPE, cellValue(pt));
       clearList(sh, [CFG.SCHED_FROM, CFG.SCHED_AMOUNT]);
+      syncMaxExp();
       const b = enforceDisabled(readBlock(false), false);
       return { success: true, stampDuty: stampDutyFrom(b), outputs: outputsFrom(b), schedule: scheduleFrom(b) };
     };
@@ -211,7 +232,7 @@
       if (!same.productType) setValue(sh, CFG.IN_PRODUCT_TYPE, cellValue(data.productType));
       main.forEach((v, i) => setValue(sh, "D" + (5 + i), v));
       if (data.valuation !== undefined) setValue(sh, "D3", cellValue(data.valuation));   /* CF VALUATION */
-      if (data.maxExp !== undefined) setValue(sh, "D4", cellValue(data.maxExp));         /* MAXIMUM EXPOSURE ( % ) */
+      if (data.valuation !== undefined) syncMaxExp();   /* MAXIMUM EXPOSURE ( % ) comes from the product */
       if (!same.scheduleType) setValue(sh, CFG.IN_SCHEDULE_TYPE, cellValue(data.scheduleType));
       const withRs = data.withSchedule === true;
       const b = enforceDisabled(readBlock(withRs), withRs);
