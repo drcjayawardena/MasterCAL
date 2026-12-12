@@ -154,7 +154,12 @@
         charges: b.slice(0, 14).map(r => [r[9], r[10], r[11]])
       };
     }
-    function outputsFrom(b) { const o = outputsLiteFrom(b); o.labels = b.slice(4, 10).map(r => r[0]); return o; }
+    function outputsFrom(b) {
+      const o = outputsLiteFrom(b); o.labels = b.slice(4, 10).map(r => r[0]);
+      /* Valuation & Exposure (4W, Standalone): A3 label, A4 label, E3 label, E4 max facility value */
+      o.valLabel = b[2][0]; o.maxExpLabel = b[3][0]; o.maxFacLabel = b[2][4]; o.maxFacility = b[3][4];
+      return o;
+    }
     function scheduleFrom(b) { const rows = []; for (let i = 0; i < 12; i++) rows.push({ from: b[2 + i][5], to: b[2 + i][6], amount: b[2 + i][7] }); return rows; }
     function toColumnFrom(b) { return b.slice(2, 14).map(r => r[6]); }
     function stampDutyFrom(b) { return b.slice(0, 3).map(r => r[15]).filter(String); }
@@ -187,7 +192,7 @@
     const A = {};   /* actions */
 
     A.init = function () {
-      clearList(sh, [CFG.IN_PRODUCT_TYPE, CFG.IN_MAIN, CFG.IN_SCHEDULE_TYPE, CFG.SCHED_FROM, CFG.SCHED_AMOUNT].concat(addlChargeCell() || []));
+      clearList(sh, [CFG.IN_PRODUCT_TYPE, CFG.IN_MAIN, "D3", "D4", CFG.IN_SCHEDULE_TYPE, CFG.SCHED_FROM, CFG.SCHED_AMOUNT].concat(addlChargeCell() || []));
       const b = readBlock(false), stamp = stampDutyFrom(b);
       return { success: true, dropdowns: { productTypes: productTypes(), stampDuty: stamp, rmvTypes: getRmvTypes() },
                stampDuty: stamp, outputs: outputsFrom(b), schedule: scheduleFrom(b) };
@@ -205,6 +210,8 @@
       const main = [data.facilityAmount, data.bic, data.insurance, data.stampDuty, data.irr, data.period].map(cellValue);
       if (!same.productType) setValue(sh, CFG.IN_PRODUCT_TYPE, cellValue(data.productType));
       main.forEach((v, i) => setValue(sh, "D" + (5 + i), v));
+      if (data.valuation !== undefined) setValue(sh, "D3", cellValue(data.valuation));   /* CF VALUATION */
+      if (data.maxExp !== undefined) setValue(sh, "D4", cellValue(data.maxExp));         /* MAXIMUM EXPOSURE ( % ) */
       if (!same.scheduleType) setValue(sh, CFG.IN_SCHEDULE_TYPE, cellValue(data.scheduleType));
       const withRs = data.withSchedule === true;
       const b = enforceDisabled(readBlock(withRs), withRs);

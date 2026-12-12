@@ -224,6 +224,7 @@ function init() {
   setupBkScheduleToggle();
   setupTabs();
   ["facilityAmount", "insurance"].forEach(function (id) { mcMoney(document.getElementById(id)); });
+  setupVal4W();
   setupCompare();
   setupProductCompare();
   setupBudget();
@@ -643,8 +644,49 @@ function collectInputData() {
     stampDuty:      value("stampDuty"),
     irr:            value("irr"),
     period:         value("period"),
-    scheduleType:   value("scheduleType")
+    scheduleType:   value("scheduleType"),
+    /* Valuation & Exposure (Standalone 4W): CALCULATOR_TEMPLATE D3 / D4; undefined elsewhere (not sent) */
+    valuation:      document.getElementById("cfValuation") ? value("cfValuation") : undefined,
+    maxExp:         document.getElementById("maxExposure") ? value("maxExposure") : undefined
   };
+}
+
+/* =========================================================
+   4W VALUATION & EXPOSURE (Standalone app, owner): CF VALUATION (D3), MAXIMUM EXPOSURE % (D4) and the
+   MAXIMUM FACILITY VALUE (E4) at the top of Facility Details. Their labels come from the sheet: the CF VALUATION
+   label is CALCULATOR_TEMPLATE A3 ("CF VALUATION MUST BE …" when the facility is above the maximum) and the
+   FACILITY AMOUNT label is A5 ("FACILITY AMOUNT ( EXPOSURE - x% )").
+========================================================= */
+function setupVal4W() {
+  const pt = document.getElementById("productType");
+  const after = pt && pt.closest(".field");
+  if (!MC_STANDALONE || !after || document.getElementById("cfValuation")) return;
+  const html =
+    '<div class="field v4w"><label id="lblCfValuation">CF VALUATION</label><input id="cfValuation" type="text" inputmode="decimal"></div>' +
+    '<div class="field v4w"><label id="lblMaxExposure">MAXXIMUM EXPOSURE ( % )</label><input id="maxExposure" type="number" inputmode="decimal"></div>' +
+    '<div class="field v4w"><label id="lblMaxFacility">MAXXIMUM FACILITY VALUE</label><input id="maxFacility" type="text" readonly tabindex="-1" class="tw-readonly"></div>';
+  after.insertAdjacentHTML("afterend", html);
+  mcMoney(document.getElementById("cfValuation"));
+  mcMoney(document.getElementById("maxFacility"));
+  ["cfValuation", "maxExposure"].forEach(function (id) {
+    const el = document.getElementById(id);
+    el.addEventListener("input", function () { clearTimeout(saveTimer); saveTimer = setTimeout(saveInputs, 150); });
+    el.addEventListener("change", function () { clearTimeout(saveTimer); saveInputs(); });
+  });
+}
+function showVal4W(o) {
+  if (!o || !document.getElementById("cfValuation")) return;
+  const ok = function (v) { return v != null && String(v).trim() !== "" && !isSheetError(v); };
+  const set = function (id, v) { const el = document.getElementById(id); if (el && ok(v)) el.textContent = String(v).trim(); };
+  set("lblCfValuation", o.valLabel);
+  set("lblMaxExposure", o.maxExpLabel);
+  set("lblMaxFacility", o.maxFacLabel);
+  const mf = document.getElementById("maxFacility");
+  const n = qNum(o.maxFacility);
+  if (mf) mf.value = n ? String(n) : "";
+  /* above the maximum: the CF VALUATION and FACILITY AMOUNT labels in red (like 3W / BIKE) */
+  const fa = qNum(value("facilityAmount")), over = !!(fa && n && fa > n);
+  ["lblCfValuation", "lblFacilityAmount"].forEach(function (id) { const l = document.getElementById(id); if (l) l.classList.toggle("ltvOverLbl", over); });
 }
 
 
@@ -856,6 +898,7 @@ function showOutputs(result) {
   }
 
   if (result.labels) applyLabels(result.labels);
+  showVal4W(result);
   if (result.capAmounts) applyCapAmounts(result.capAmounts);
   if (result.charges) renderCharges(result.charges);
   if (result.enabled) applyEnabled(result.enabled);
