@@ -89,6 +89,86 @@
     "#adminPanel .rcPendWrap{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}#adminPanel .rcPendTbl{flex:1 1 520px;min-width:0;overflow-x:auto}" +
     "#adminPanel .rcPendWrap .rcBtns{margin:0 0 6px}" +
     "#adminPanel .rcLog td{font-size:12px}#adminPanel .rcLog td.o{color:#c62828}#adminPanel .rcLog td.n{color:#1c5e3a;font-weight:700}";
+  /* ---------- professional look (owner 2026-12-12) — comes after the rules above, so it wins ---------- */
+  css += ".tab[data-tab=admin][data-badge]::after{content:attr(data-badge);display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:#d8261c;color:#fff;font-size:11px;font-weight:800;text-align:center;vertical-align:1px}" +
+    "#adminPanel{--adBd:#e3e8ef;--adSh:0 1px 2px rgba(16,24,40,.05),0 2px 6px rgba(16,24,40,.05);color:#1e293b}" +
+    "#adminPanel .adTop{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px 18px;margin-bottom:14px;border-radius:14px;background:linear-gradient(135deg,#1c5e3a 0%,#123f25 100%);color:#fff;box-shadow:0 6px 18px rgba(18,63,37,.18);border-bottom:3px solid #f5a623}" +
+    "#adminPanel .adTitle{display:flex;gap:12px;align-items:center;min-width:0}#adminPanel .adLogo{flex:none;width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.14);display:grid;place-items:center;font-size:22px}" +
+    "#adminPanel .adTitle h2{margin:0;font-size:19px;font-weight:800;letter-spacing:.01em;color:#fff;text-transform:none}#adminPanel .adTitle span{display:block;margin-top:2px;font-size:12.5px;color:rgba(255,255,255,.82)}" +
+    "#adminPanel .adTopBtns{display:flex;flex-wrap:wrap;gap:8px}" +
+    "#adminPanel .adBtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:9px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;font-weight:600;font-size:13px;text-decoration:none;cursor:pointer;white-space:nowrap}" +
+    "#adminPanel .adBtn:hover{background:rgba(255,255,255,.2)}#adminPanel .adBtn:disabled{opacity:.7;cursor:default}" +
+    "#adminPanel .adKpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}" +
+    "#adminPanel .adKpi{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:12px 14px;background:#fff;border:1px solid var(--adBd);border-radius:12px;box-shadow:var(--adSh);cursor:pointer;text-align:left;font:inherit;color:#1e293b;transition:transform .12s,box-shadow .12s}" +
+    "#adminPanel .adKpi:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(16,24,40,.09)}#adminPanel .adKpi .i{position:absolute;right:11px;top:10px;font-size:17px}" +
+    "#adminPanel .adKpi b{font-size:26px;font-weight:800;line-height:1.1;letter-spacing:-.01em}#adminPanel .adKpi small{font-size:12px;font-weight:600;color:#5b6b7b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}" +
+    "#adminPanel .adKpi.hot{border-color:#f5c26b;background:#fffaf0}#adminPanel .adKpi.hot b{color:#b26a00}" +
+    "#adminPanel .adKpi.on{box-shadow:0 0 0 2px #1c5e3a inset,var(--adSh)}" +
+    "#adminPanel .adView{display:flex;gap:4px;padding:4px;margin-bottom:14px;background:#e8edf2;border-radius:12px}" +
+    "#adminPanel .adView button{flex:1 1 0;min-width:0;height:44px;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:9px;background:transparent;color:#334155;font-weight:700;font-size:14px;cursor:pointer}" +
+    "#adminPanel .adView button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#adminPanel .adView button:hover:not(.on){background:rgba(255,255,255,.55)}" +
+    "#adminPanel .adView button.on{background:#fff;color:#1c5e3a;box-shadow:0 1px 3px rgba(16,24,40,.12)}" +
+    "#adminPanel .adView button i{font-style:normal;min-width:20px;height:20px;line-height:20px;padding:0 6px;border-radius:10px;background:#d8261c;color:#fff;font-size:11px;font-weight:800}" +
+    "#adminPanel .adView button em{font-style:normal;font-size:11px;color:#94a3b8}" +
+    "#adminPanel .adHint{padding:14px 16px;border:1px dashed #cfd8e3;border-radius:12px;background:#fff;color:#5b6b7b;font-size:14px}" +
+    "#adminPanel .adCard{background:#fff;border:1px solid var(--adBd);border-radius:14px;box-shadow:var(--adSh);padding:16px;margin-bottom:14px}" +
+    "#adminPanel .adCardHead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}" +
+    "#adminPanel .adCardHead h3{margin:0 auto 0 0;font-size:16px;font-weight:800}#adminPanel .adCardHead h3 small{margin-left:8px;font-size:12.5px;font-weight:600;color:#5b6b7b}" +
+    "#adminPanel input.adSearch{flex:1 1 220px;max-width:320px;padding-left:34px;background:#fff url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E\") no-repeat 11px center}" +
+    "#adminPanel select,#adminPanel input{border-color:#d8e0e8;border-radius:9px}#adminPanel select:focus,#adminPanel input:focus{outline:none;border-color:#1c5e3a;box-shadow:0 0 0 3px rgba(28,94,58,.15)}" +
+    "#adminPanel .adChips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;margin-bottom:10px;scrollbar-width:none}#adminPanel .adChips::-webkit-scrollbar{display:none}" +
+    "#adminPanel .adChip{flex:none;height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;border:1px solid #d8e0e8;border-radius:16px;background:#fff;color:#334155;font-weight:600;font-size:13px;cursor:pointer}" +
+    "#adminPanel .adChip i{font-style:normal;font-size:11.5px;font-weight:800;padding:1px 7px;border-radius:10px;background:#eef2f6;color:#475569}" +
+    "#adminPanel .adChip.on{background:#1c5e3a;border-color:#1c5e3a;color:#fff}#adminPanel .adChip.on i{background:rgba(255,255,255,.22);color:#fff}" +
+    "#adminPanel .adTblWrap{overflow-x:auto;border:1px solid #eef1f5;border-radius:10px}" +
+    "#adminPanel table{border-radius:0}#adminPanel table.adUsers{min-width:0}" +
+    "#adminPanel th{background:#f6f8fb;color:#5b6b7b;font-size:11.5px;font-weight:700;letter-spacing:.05em;padding:10px 12px;border-bottom:1px solid var(--adBd)}" +
+    "#adminPanel td{padding:10px 12px}#adminPanel .adUsers tbody tr:hover{background:#fafcfb}#adminPanel .adUsers tr:last-child td{border-bottom:0}" +
+    "#adminPanel .adU{display:flex;align-items:center;gap:10px;min-width:0}#adminPanel .adU b{display:block;font-weight:700}#adminPanel .adU small{display:block;font-size:12.5px;color:#5b6b7b}" +
+    "#adminPanel .adAv{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;background:#1c5e3a}" +
+    "#adminPanel .adAv.PENDING{background:#d48806}#adminPanel .adAv.BLOCKED{background:#9aa7b4}" +
+    "#adminPanel .pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;margin:2px 4px 2px 0;border-radius:12px;font-size:12px;font-weight:700;white-space:nowrap}" +
+    "#adminPanel .pill::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}" +
+    "#adminPanel .pill.PENDING{background:#fff4e0;color:#b26a00}#adminPanel .pill.APPROVED{background:#e6f4ea;color:#1c5e3a}#adminPanel .pill.BLOCKED{background:#fde8e8;color:#c62828}" +
+    "#adminPanel .pill.RESET{background:#f0e9fb;color:#6a3fb5}#adminPanel .pill.ADM{background:#fff6db;color:#8a6100}#adminPanel .pill.USR{background:#eef2f6;color:#475569}" +
+    "#adminPanel .pill.RESET::before,#adminPanel .pill.ADM::before,#adminPanel .pill.USR::before{display:none}" +
+    "#adminPanel td.adDate small{display:block;font-size:11.5px;color:#94a3b8}" +
+    "#adminPanel td.adActs{white-space:normal;width:1%}#adminPanel td.adActs>div{display:flex;flex-wrap:nowrap;gap:6px;justify-content:flex-end}" +
+    "#adminPanel tr.adEmpty td{padding:22px 12px;text-align:center;color:#5b6b7b}" +
+    "#adminPanel button.ab,#adminPanel a.ab{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:32px;padding:0 12px;margin:0;border:1px solid transparent;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;cursor:pointer}" +
+    "#adminPanel button.ab.ok,#adminPanel a.ab.ok{background:#1c5e3a;border-color:#1c5e3a;color:#fff}#adminPanel button.ab.ok:hover:not(:disabled){background:#17502f}" +
+    "#adminPanel button.ab.no{background:#fff;border-color:#f1b5b5;color:#c62828}#adminPanel button.ab.no:hover:not(:disabled){background:#fdecec}" +
+    "#adminPanel a.ab.wa{display:inline-flex;background:#fff;border-color:#a7e3c0;color:#128c4a}#adminPanel a.ab.wa:hover{background:#ecfaf2}" +
+    "#adminPanel button.ab.role{background:#fff;border-color:#e6cf8f;color:#8a6100}#adminPanel button.ab.role:hover:not(:disabled){background:#fff8e6}" +
+    "#adminPanel .adQuick button.ab,#adminPanel .adPub button.ab,#adminPanel .rcBtns button.ab,#adminPanel .adNotify a.ab{height:38px;padding:0 16px}" +
+    "#adminPanel button.ref{height:36px;padding:0 14px;border:1px solid #d8e0e8;border-radius:9px;background:#fff;color:#334155;font-weight:600;cursor:pointer}#adminPanel button.ref:hover{background:#f6f8fb}" +
+    "#adminPanel .adMsg{margin:0 0 12px;padding:10px 14px;border:1px solid #f6c9c9;border-radius:10px;background:#fdecec;color:#b42318;font-size:13.5px;font-weight:600}" +
+    "#adminPanel .adMsg.ok{background:#e9f6ee;border-color:#bfe3cc;color:#1c5e3a}#adminPanel .adMsg.info{background:#f1f5f9;border-color:#e2e8f0;color:#475569}#adminPanel .adMsg:empty{display:none}" +
+    "#adminPanel .adQuick{margin-bottom:10px;padding:12px 14px;border:1px solid #d3e6da;border-radius:12px;background:linear-gradient(180deg,#f3faf6,#eef7f1)}#adminPanel .adQuick b{font-size:13.5px}" +
+    "#adminPanel .adTpl{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:#f8fafc;border-color:#e3e8ef}#adminPanel .adTpl.ok{background:#f3faf6;border-color:#cfe8d8}" +
+    "#adminPanel .adNotify{border-width:1px;border-radius:12px;box-shadow:var(--adSh)}" +
+    "#adminPanel .adPub{border-color:var(--adBd);border-radius:14px;box-shadow:var(--adSh);padding:16px}#adminPanel .adPubTxt b{font-size:15px}" +
+    "#adminPanel .adSteps{margin:10px 0 0 18px;padding:0;font-size:13px;color:#475569;line-height:1.7}" +
+    "#adminPanel .adUpd .adPubBtns{align-self:flex-end}" +
+    "#adminPanel .rcCard{border-color:var(--adBd);border-radius:14px;box-shadow:var(--adSh);padding:16px}" +
+    "#adminPanel .rcCard h3{display:flex;align-items:center;gap:8px;color:#1e293b;border-bottom:1px solid #eef1f5}#adminPanel .rcCard h3::before{content:'';flex:none;width:4px;height:16px;border-radius:2px;background:#1c5e3a}" +
+    "#adminPanel .rcForm{border:1px solid var(--adBd);border-top:3px solid #1c5e3a}" +
+    "#adminPanel .rcNow{border-radius:9px}" +
+    "@media(max-width:900px){#adminPanel .adKpis{grid-template-columns:repeat(3,minmax(0,1fr))}}" +
+    "@media(max-width:640px){" +
+      "#adminPanel .adTop{padding:14px}#adminPanel .adTitle h2{font-size:17px}#adminPanel .adTopBtns{width:100%}#adminPanel .adBtn{flex:1 1 0;padding:0 8px}" +
+      "#adminPanel .adKpis{gap:8px}#adminPanel .adKpi{padding:10px}#adminPanel .adKpi b{font-size:21px}#adminPanel .adKpi small{font-size:11px;white-space:normal;line-height:1.2}#adminPanel .adKpi .i{font-size:14px;right:8px;top:8px}" +
+      "#adminPanel .adView button{flex-direction:column;gap:0;height:auto;min-height:48px;padding:6px 4px;font-size:12.5px;position:relative}#adminPanel .adView button em{display:none}" +
+      "#adminPanel .adView button i{position:absolute;top:3px;right:6px;min-width:17px;height:17px;line-height:17px;padding:0 4px;font-size:10px}" +
+      "#adminPanel .adCard{padding:12px}#adminPanel input.adSearch{max-width:none}" +
+      "#adminPanel .adTblWrap{border:0;border-radius:0;overflow:visible}" +
+      "#adminPanel .adUsers thead{display:none}#adminPanel .adUsers,#adminPanel .adUsers tbody{display:block;width:100%}" +
+      "#adminPanel .adUsers tr{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'u s' 'r d' 'a a';gap:8px 10px;padding:12px;margin-bottom:10px;border:1px solid var(--adBd);border-radius:12px}" +
+      "#adminPanel .adUsers td{display:block;padding:0;border:0;white-space:normal;width:auto}" +
+      "#adminPanel td.adUc{grid-area:u}#adminPanel td.adSt{grid-area:s;display:flex;flex-direction:column;align-items:flex-end;gap:4px}#adminPanel td.adSt .pill{margin:0}#adminPanel td.adRole{grid-area:r}#adminPanel td.adDate{grid-area:d;text-align:right;font-size:12.5px}" +
+      "#adminPanel td.adActs{grid-area:a;width:auto;padding-top:8px;border-top:1px solid #eef1f5}#adminPanel td.adActs>div{flex-wrap:wrap;justify-content:flex-start}" +
+      "#adminPanel tr.adEmpty{display:block}#adminPanel tr.adEmpty td{display:block}" +
+    "}";
   var st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   var tab = document.querySelector('.tab[data-tab=admin]'), panel = document.getElementById("adminPanel");
@@ -156,52 +236,101 @@
   }
   function fmt(d) { return d ? String(d).slice(0, 10) : ""; }
 
+  /* ---------- layout (owner: professional & smart) ----------
+     header · summary tiles (tap = open Users with that filter) · Users | Rates & Charges | App update switch.
+     Nothing is open when the tab opens (owner); the Admin tab shows a red badge while users are waiting. */
+  var loaded = false;
+  var STAT = { PENDING: "New", APPROVED: "Approved", BLOCKED: "Blocked" };
+  var CHIP = { WAITING: "Waiting", PENDING: "New", RESET: "Resets", APPROVED: "Approved", ADMIN: "Admins", BLOCKED: "Blocked", ALL: "All" };
+  function counts() { var c = {}; Object.keys(FILTER_OK).forEach(function (k) { c[k] = users.filter(FILTER_OK[k]).length; }); return c; }
+  function ago(d) {
+    var t = Date.parse(d); if (!t) return "";
+    var n = Math.floor((Date.now() - t) / 864e5);
+    return n <= 0 ? "today" : n === 1 ? "yesterday" : n < 30 ? n + " days ago" : n < 365 ? Math.floor(n / 30) + " mo ago" : Math.floor(n / 365) + " yr ago";
+  }
+  function initials(n) {
+    var w = String(n || "").trim().split(/\s+/).filter(Boolean);
+    return ((w[0] || "?").charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : "")).toUpperCase();
+  }
+  function setBadge() {
+    if (!tab) return; var w = loaded ? counts().WAITING : 0;
+    if (w) tab.setAttribute("data-badge", String(w)); else tab.removeAttribute("data-badge");
+  }
+  function openView(v) {
+    view = view === v ? "" : v;
+    if (view === "rates") { if (!rates) loadRates(); if (!vg.list && !vg.busy) loadGrades(); }
+    render();
+  }
+  function updateCard() {
+    var pubMsg = el("div", { className: "adPubMsg" + (pub.ok ? " ok" : ""), id: "adPubMsg", text: pub.text || "" });
+    if (pub.ok) pubMsg.appendChild(el("button", { className: "ref", type: "button", text: "Reload this page", on: ["click", function () { location.reload(); }] }));
+    return el("div", { className: "adCard adPub adUpd" }, [
+      el("div", { className: "adPubTxt" }, [el("b", { text: "🔄 App update" }),
+        el("span", { text: "Takes the current rates from the Google Sheet and the latest app code, then updates both staff links." }),
+        el("ol", { className: "adSteps" }, [
+          el("li", { text: "Change rates in Rates & Charges (or in the Google Sheet)." }),
+          el("li", { text: "Tap Update app and keep this tab open (about 20-40 seconds)." }),
+          el("li", { text: "Staff get the new version the next time they open the link." })])]),
+      el("div", { className: "adPubBtns" }, [
+        el("button", { className: "ab ok", type: "button", id: "adPubGo", disabled: pub.busy, text: pub.busy ? "Updating…" : "🔄 Update app", on: ["click", publish] })]),
+      pubMsg]);
+  }
   function render(msg) {
     panel.textContent = "";
-    /* "Update app" = Sheet menu "Publish Standalone app" */
-    var pubKids = [
-      el("div", { className: "adPubTxt" }, [el("b", { className: "adFold", text: "App update ▾", title: "Fold", on: ["click", function () { pubOpen = false; render(); }] }),
-        el("span", { text: "Takes the current rates from the Google Sheet and the latest app code, then updates both staff links." })]),
-      el("div", { className: "adPubBtns" }, [
-        /* link from the server, admins only */
-        sheetUrl ? el("a", { className: "sheet", href: sheetUrl, target: "_blank", rel: "noopener", text: "📊 Open Google Sheet" }) : el("span"),
-        /* the owner's Claude Code chat for MasterCAL (opens only for the owner's claude.ai login) */
-        el("a", { className: "sheet", href: CLAUDE_CHAT_URL, target: "_blank", rel: "noopener", text: "🤖 Claude chat" }),
-        el("button", { className: "ab ok", type: "button", id: "adPubGo", disabled: pub.busy, text: pub.busy ? "Updating…" : "🔄 Update app", on: ["click", publish] })])];
-    var pubMsg = el("div", { className: "adPubMsg" + (pub.ok ? " ok" : ""), id: "adPubMsg", text: pub.text || "" });
-    if (pub.ok) {
-      pubMsg.appendChild(el("button", { className: "ref", type: "button", text: "Reload this page", on: ["click", function () { location.reload(); }] }));
+    var c = counts(); setBadge();
+    /* header */
+    var acts = [];
+    if (sheetUrl) acts.push(el("a", { className: "adBtn", href: sheetUrl, target: "_blank", rel: "noopener", text: "📊 Google Sheet" }));   /* link from the server, admins only */
+    /* the owner's Claude Code chat for MasterCAL (opens only for the owner's claude.ai login) */
+    acts.push(el("a", { className: "adBtn", href: CLAUDE_CHAT_URL, target: "_blank", rel: "noopener", text: "🤖 Claude chat" }));
+    acts.push(el("button", { type: "button", className: "adBtn", text: "↻ Refresh", title: "Load the user list again", on: ["click", function () { this.disabled = true; this.textContent = "Refreshing…"; load(); }] }));
+    panel.appendChild(el("div", { className: "adTop" }, [
+      el("div", { className: "adTitle" }, [el("div", { className: "adLogo", text: "🛡️" }), el("div", {}, [el("h2", { text: "Admin console" }),
+        el("span", { text: loaded ? users.length + " registered users · " + c.APPROVED + " active" : "Loading users…" })])]),
+      el("div", { className: "adTopBtns" }, acts)]));
+    /* summary tiles */
+    var K = [["WAITING", "Waiting for you", "⏳"], ["PENDING", "New registrations", "🆕"], ["RESET", "Password resets", "🔑"],
+             ["APPROVED", "Active users", "✅"], ["ADMIN", "Admins", "👑"], ["BLOCKED", "Blocked", "⛔"]];
+    panel.appendChild(el("div", { className: "adKpis" }, K.map(function (k) {
+      var hot = loaded && c[k[0]] && /WAITING|PENDING|RESET/.test(k[0]);
+      return el("button", { type: "button", className: "adKpi" + (hot ? " hot" : "") + (view === "users" && filter === k[0] ? " on" : ""), title: "Show: " + FILTERS[k[0]],
+                            on: ["click", function () { view = "users"; filter = k[0]; render(); }] },
+        [el("span", { className: "i", text: k[2] }), el("b", { text: loaded ? String(c[k[0]]) : "—" }), el("small", { text: k[1] })]);
+    })));
+    /* section switch: a tap opens the section; a tap on the open one folds it again */
+    function nav(v, label, badge) {
+      var b = el("button", { type: "button", className: view === v ? "on" : "", on: ["click", function () { openView(v); }] }, [el("span", { text: label })]);
+      if (badge) b.appendChild(el("i", { text: String(badge) }));
+      b.appendChild(el("em", { text: view === v ? "▾" : "▸" }));
+      return b;
     }
-    if (pub.busy || pub.ok) pubOpen = true;
-    panel.appendChild(pubOpen ? el("div", { className: "adPub" }, pubKids.concat([pubMsg]))
-      : el("button", { type: "button", className: "adPubBar", text: "🔄 App update ▸", on: ["click", function () { pubOpen = true; render(); }] }));
-    /* a tap opens the section; a tap on the open one folds it again */
-    panel.appendChild(el("div", { className: "adView" }, [
-      el("button", { type: "button", className: view === "users" ? "on" : "", text: "👥 Users " + (view === "users" ? "▾" : "▸"),
-                     on: ["click", function () { view = view === "users" ? "" : "users"; render(); }] }),
-      el("button", { type: "button", className: view === "rates" ? "on" : "", text: "💰 Rates & Charges " + (view === "rates" ? "▾" : "▸"),
-                     on: ["click", function () { view = view === "rates" ? "" : "rates"; if (view && !rates) loadRates(); if (view && !vg.list && !vg.busy) loadGrades(); render(); }] })]));
+    panel.appendChild(el("div", { className: "adView" }, [nav("users", "👥 Users", loaded && c.WAITING), nav("rates", "💰 Rates & Charges"), nav("update", "🔄 App update")]));
     if (view === "rates") { renderRates(); return; }
-    if (view !== "users") return;
-    var sel = el("select", { on: ["change", function () { filter = this.value; render(); }] },
-      ["WAITING", "PENDING", "RESET", "APPROVED", "ADMIN", "BLOCKED", "ALL"].map(function (v) { var o = el("option", { value: v, text: FILTERS[v] }); if (v === filter) o.selected = true; return o; }));
-    var search = el("input", { type: "search", placeholder: "Search name / number", value: q, on: ["input", function () { q = this.value; renderRows(); }] });
-    var pending = users.filter(function (u) { return u.status === "PENDING"; }).length,
-        resets = users.filter(function (u) { return u.resetAt; }).length;
+    if (view === "update") { panel.appendChild(updateCard()); return; }
+    if (!view) {
+      panel.appendChild(el("div", { className: "adHint", text: loaded && c.WAITING ? "⏳ " + c.WAITING + " request" + (c.WAITING > 1 ? "s are" : " is") + " waiting for you. Tap \"Waiting for you\" to review." : "✔ All caught up. Pick a section above." }));
+      return;
+    }
+    /* ---- Users ---- */
+    var ok = /✅|→|👑|already approved|no longer|rejected/.test(msg || "");
+    panel.appendChild(el("div", { className: "adMsg" + (ok ? " ok" : ""), id: "adMsg", text: msg || "" }));
+    if (notifyUser) panel.appendChild(notifyBox());
     /* approve by typing the WhatsApp number (= the username) */
     var num = el("input", { type: "tel", id: "adNum", placeholder: "WhatsApp number, e.g. 0771234567", autocomplete: "off", maxLength: 20,
                             on: ["keydown", function (e) { if (e.key === "Enter") quickApprove(go); }] });
     var go = el("button", { className: "ab ok", type: "button", text: "Approve", on: ["click", function () { quickApprove(this); }] });
-    panel.appendChild(el("div", { className: "adQuick" }, [el("b", { text: "Approve by number:" }), num, go]));
-    panel.appendChild(el("div", { className: "adMsg", id: "adMsg", text: msg || "", style: /^✅/.test(msg || "") ? "color:#1c5e3a" : "" }));
-    if (notifyUser) panel.appendChild(notifyBox());
+    panel.appendChild(el("div", { className: "adQuick" }, [el("b", { text: "⚡ Approve by number" }), num, go]));
     panel.appendChild(waTplBox());
     if (!waTpl.loaded && !waTpl.busy) { waTpl.loaded = true; setTimeout(function () { waTplCall("check"); }, 0); }
-    panel.appendChild(el("div", { className: "adHead" }, [
-      el("h2", { text: "Users" + (pending ? " · " + pending + " waiting" : "") + (resets ? " · " + resets + " password reset" + (resets > 1 ? "s" : "") : "") }), sel, search,
-      el("button", { className: "ref", text: "Refresh", on: ["click", load] })]));
-    var tbl = el("table", {}, [el("thead", {}, [el("tr", {}, ["Name", "WhatsApp", "Status", "Role", "Requested", ""].map(function (h) { return el("th", { text: h }); }))]), el("tbody", { id: "adRows" })]);
-    panel.appendChild(el("div", { style: "overflow-x:auto" }, [tbl]));
+    var search = el("input", { type: "search", className: "adSearch", placeholder: "Search name or number", value: q, on: ["input", function () { q = this.value; renderRows(); }] });
+    var chips = el("div", { className: "adChips" }, ["WAITING", "PENDING", "RESET", "APPROVED", "ADMIN", "BLOCKED", "ALL"].map(function (v) {
+      return el("button", { type: "button", className: "adChip" + (v === filter ? " on" : ""), title: FILTERS[v], on: ["click", function () { filter = v; render(); }] },
+        [el("span", { text: CHIP[v] }), el("i", { text: String(c[v]) })]);
+    }));
+    var tbl = el("table", { className: "adUsers" }, [el("thead", {}, [el("tr", {}, ["User", "Status", "Role", "Requested", ""].map(function (h) { return el("th", { text: h }); }))]), el("tbody", { id: "adRows" })]);
+    panel.appendChild(el("div", { className: "adCard adUsersCard" }, [
+      el("div", { className: "adCardHead" }, [el("h3", {}, [el("span", { text: "Users" }), el("small", { id: "adCount" })]), search]),
+      chips, el("div", { className: "adTblWrap" }, [tbl])]));
     renderRows();
   }
   function renderRows() {
@@ -211,21 +340,27 @@
       if (!FILTER_OK[filter](u)) return;
       if (needle && (u.name + " " + u.phone).toLowerCase().indexOf(needle) < 0) return;
       n++;
-      var acts = el("td");
-      if (u.status !== "APPROVED") acts.appendChild(el("button", { className: "ab ok", text: u.status === "BLOCKED" ? "Unblock" : "Approve", on: ["click", function () { setStatus(u, "APPROVED", this); }] }));
-      if (u.status !== "BLOCKED" && !u.admin) acts.appendChild(el("button", { className: "ab no", text: "Block", on: ["click", function () { setStatus(u, "BLOCKED", this); }] }));
+      var a = el("div");
+      if (u.status !== "APPROVED") a.appendChild(el("button", { className: "ab ok", text: u.status === "BLOCKED" ? "Unblock" : "✓ Approve", on: ["click", function () { setStatus(u, "APPROVED", this); }] }));
       if (u.resetAt) {
-        acts.appendChild(el("button", { className: "ab ok", text: "Approve reset", on: ["click", function () { decideReset(u, true, this); }] }));
-        acts.appendChild(el("button", { className: "ab no", text: "Reject reset", on: ["click", function () { decideReset(u, false, this); }] }));
+        a.appendChild(el("button", { className: "ab ok", text: "✓ Approve reset", on: ["click", function () { decideReset(u, true, this); }] }));
+        a.appendChild(el("button", { className: "ab no", text: "Reject reset", on: ["click", function () { decideReset(u, false, this); }] }));
       }
-      if (u.status === "APPROVED") acts.appendChild(el("a", { className: "ab wa", href: waNotifyUrl(u), target: "_blank", rel: "noopener", title: "Send the 'approved' message on WhatsApp", text: "📩 Notify" }));
-      if (u.status === "APPROVED") acts.appendChild(el("button", { className: "ab role", text: u.admin ? "Remove admin" : "Make admin", on: ["click", function () { setRole(u, !u.admin, this); }] }));
-      var stCell = el("td", {}, [el("span", { className: "st " + u.status, text: u.status })]);
-      if (u.resetAt) stCell.appendChild(el("span", { className: "st RESET", text: " · 🔑 reset " + fmt(u.resetAt) }));
-      body.appendChild(el("tr", {}, [el("td", { text: u.name }), el("td", { text: u.phone }), stCell,
-        el("td", {}, [el("span", { className: u.admin ? "rl adm" : "rl", text: u.admin ? "👑 Admin" : "User" })]), el("td", { text: fmt(u.requested) }), acts]));
+      if (u.status === "APPROVED") a.appendChild(el("a", { className: "ab wa", href: waNotifyUrl(u), target: "_blank", rel: "noopener", title: "Send the 'approved' message on WhatsApp", text: "📩 Notify" }));
+      if (u.status === "APPROVED") a.appendChild(el("button", { className: "ab role", text: u.admin ? "Remove admin" : "👑 Make admin", on: ["click", function () { setRole(u, !u.admin, this); }] }));
+      if (u.status !== "BLOCKED" && !u.admin) a.appendChild(el("button", { className: "ab no", text: "Block", on: ["click", function () { setStatus(u, "BLOCKED", this); }] }));
+      var stCell = el("td", { className: "adSt" }, [el("span", { className: "pill " + u.status, text: STAT[u.status] || u.status })]);
+      if (u.resetAt) stCell.appendChild(el("span", { className: "pill RESET", text: "🔑 Reset " + fmt(u.resetAt), title: "Password reset requested" }));
+      body.appendChild(el("tr", {}, [
+        el("td", { className: "adUc" }, [el("div", { className: "adU" }, [el("span", { className: "adAv " + u.status, text: initials(u.name) }),
+          el("div", {}, [el("b", { text: u.name || "(no name)" }), el("small", { text: u.phone })])])]),
+        stCell,
+        el("td", { className: "adRole" }, [el("span", { className: u.admin ? "pill ADM" : "pill USR", text: u.admin ? "👑 Admin" : "User" })]),
+        el("td", { className: "adDate" }, [el("span", { text: fmt(u.requested) }), el("small", { text: ago(u.requested) })]),
+        el("td", { className: "adActs" }, [a])]));
     });
-    if (!n) body.appendChild(el("tr", {}, [el("td", { colSpan: 6, text: "No users to show.", style: "color:#778" })]));
+    var cnt = document.getElementById("adCount"); if (cnt) cnt.textContent = n + " shown";
+    if (!n) body.appendChild(el("tr", { className: "adEmpty" }, [el("td", { colSpan: 5, text: needle ? "No user matches \"" + q.trim() + "\"." : (filter === "WAITING" ? "🎉 Nothing waiting. All caught up." : "No users to show.") })]));
   }
   function setStatus(u, status, btn) {
     btn.disabled = true;
@@ -274,7 +409,7 @@
     btn.disabled = true; say("Checking +" + d + " …");
     /* fresh list: the user may have registered after this tab was opened */
     api("adminUsers").then(function (r) {
-      users = r || [];
+      users = r || []; loaded = true;
       var u = null;
       for (var i = 0; i < users.length; i++) if (users[i].key === "wa:" + d) { u = users[i]; break; }
       if (!u) { render("+" + d + " has not registered yet. Ask them to Register first, then try again."); return; }
@@ -605,8 +740,8 @@
     if (view !== "rates") return;
     var keep = window.scrollY;
     while (panel.lastChild && panel.lastChild.className !== "adView") panel.removeChild(panel.lastChild);
-    if (!rates) { panel.appendChild(el("div", { className: "adMsg", text: ratesMsg || "Loading rates…", style: "color:#556" })); return; }
-    if (ratesMsg) panel.appendChild(el("div", { className: "adMsg", text: ratesMsg, style: /✅/.test(ratesMsg) ? "color:#1c5e3a" : (/Saving/.test(ratesMsg) ? "color:#556" : "") }));
+    if (!rates) { panel.appendChild(el("div", { className: "adMsg" + (ratesMsg ? "" : " info"), text: ratesMsg || "Loading rates…" })); return; }
+    if (ratesMsg) panel.appendChild(el("div", { className: "adMsg" + (/✅/.test(ratesMsg) ? " ok" : (/Saving/.test(ratesMsg) ? " info" : "")), text: ratesMsg }));
     panel.appendChild(addForm());
     panel.appendChild(pendCard());
     viewCards().forEach(function (n) { panel.appendChild(n); });
@@ -648,7 +783,7 @@
   }
 
   function load() {
-    api("adminUsers").then(function (r) { users = r || []; render(); }).catch(function (e) { render(e.message || "Could not load users."); });
+    api("adminUsers").then(function (r) { users = r || []; loaded = true; render(); }).catch(function (e) { render(e.message || "Could not load users."); });
   }
 
   function probe() {
