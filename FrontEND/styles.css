@@ -1083,3 +1083,6 @@ tr.ltvOver td{ color:#d71920 !important; font-weight:800 !important; }
 .v4wFold > summary b{ font-size:13px; color:var(--ink, #223); letter-spacing:0; }
 .v4wFold.over > summary, .v4wFold.over > summary b{ color:#d71920; }
 .v4wFold[open] > summary b{ display:none; }
+/* 4W labels: the information part (exposure %, "MUST BE …", capitalised amount) small and light red (owner) */
+.lblInfo{ font-size:.78em; font-weight:600; color:#e57373; letter-spacing:0; white-space:normal; }
+.ltvOverLbl .lblInfo{ color:#e57373 !important; }

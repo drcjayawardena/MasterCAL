@@ -687,7 +687,7 @@ function setupVal4W() {
 function showVal4W(o) {
   if (!o || !document.getElementById("cfValuation")) return;
   const ok = function (v) { return v != null && String(v).trim() !== "" && !isSheetError(v); };
-  const set = function (id, v) { const el = document.getElementById(id); if (el && ok(v)) el.textContent = String(v).trim(); };
+  const set = function (id, v) { const el = document.getElementById(id); if (el && ok(v)) lblSet(el, v); };
   set("lblCfValuation", o.valLabel);
   set("lblMaxExposure", o.maxExpLabel);
   set("lblMaxFacility", o.maxFacLabel);
@@ -957,7 +957,7 @@ function applyCapAmounts(amounts) {
 
     var v = map[id];
     var show = isAmount(v) && (CAP_SHOW_ZERO || nonZeroAmt(v));
-    el.textContent = show ? (base + "  +  " + String(v).trim()) : base;
+    lblSet(el, show ? (base + "  +  " + String(v).trim()) : base);
   });
 }
 
@@ -1169,10 +1169,19 @@ function applyLabels(labels) {
     const val = labels[i];
     /* Skip empty or sheet-error values -> keep the default label. */
     if (el && val != null && String(val).trim() !== "" && !isSheetError(val)) {
-      el.textContent = String(val).trim();
+      lblSet(el, val);
       el.dataset.baseLabel = String(val).trim();   /* clean base for applyCapAmounts */
     }
   });
+}
+
+/* 4W labels (owner): the information part of a label — "( EXPOSURE - 93.02% )", "MUST BE 5,715,000.00",
+   "( WITHOUT BIC - 15.00% )", "+ 1,234.00" — in small light-red letters after the label itself. */
+function lblSet(el, txt) {
+  txt = String(txt == null ? "" : txt).trim();
+  const m = /^(.*?\S)\s+(\(.*\)|MUST BE .*|\+\s+\S.*)$/i.exec(txt);
+  if (!m || /^\(\s*%\s*\)$/.test(m[2])) { el.textContent = txt; return; }   /* "( % )" is a unit, not information */
+  el.innerHTML = escapeHtml(m[1]) + ' <small class="lblInfo">' + escapeHtml(m[2]) + '</small>';
 }
 
 function isSheetError(s) {
