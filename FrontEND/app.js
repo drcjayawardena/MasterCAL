@@ -674,6 +674,15 @@ function setupVal4W() {
     el.addEventListener("input", function () { clearTimeout(saveTimer); saveTimer = setTimeout(saveInputs, 150); });
     el.addEventListener("change", function () { clearTimeout(saveTimer); saveInputs(); });
   });
+  /* folding VALUATION clears it (owner): the three boxes go blank and the calculation runs without a valuation */
+  document.getElementById("v4wFold").addEventListener("toggle", function () {
+    if (this.open) return;
+    const had = value("cfValuation") || value("maxExposure");
+    ["cfValuation", "maxExposure", "maxFacility"].forEach(function (id) { document.getElementById(id).value = ""; });
+    document.getElementById("v4wSum").textContent = "";
+    this.classList.remove("over");
+    if (had) { clearTimeout(saveTimer); saveInputs(); }
+  });
 }
 function showVal4W(o) {
   if (!o || !document.getElementById("cfValuation")) return;
