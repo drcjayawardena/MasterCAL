@@ -154,6 +154,9 @@
     "#adminPanel .rcCard h3{display:flex;align-items:center;gap:8px;color:#1e293b;border-bottom:1px solid #eef1f5}#adminPanel .rcCard h3::before{content:'';flex:none;width:4px;height:16px;border-radius:2px;background:#1c5e3a}" +
     "#adminPanel .rcForm{border:1px solid var(--adBd);border-top:3px solid #1c5e3a}" +
     "#adminPanel .rcNow{border-radius:9px}" +
+    "#adminPanel .adProd .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%;font-size:12px;font-weight:800;line-height:1.25;color:#1e293b;letter-spacing:.02em;min-height:30px}" +
+    "#adminPanel .adProd b{font-size:22px;color:#1c5e3a}#adminPanel .adProd.adNew{border-style:dashed;background:#fbfcfd}#adminPanel .adProd.adNew b{color:#475569}#adminPanel .adProd:disabled{opacity:.55;cursor:default}" +
+    "#adminPanel .adProd.chg{border-color:#f5c26b;background:#fffaf0}#adminPanel .adProd.chg::after{content:'Edited';position:absolute;right:8px;bottom:8px;padding:1px 7px;border-radius:9px;background:#f5a623;color:#fff;font-size:10px;font-weight:800}" +
     "@media(max-width:900px){#adminPanel .adKpis{grid-template-columns:repeat(3,minmax(0,1fr))}}" +
     "@media(max-width:640px){" +
       "#adminPanel .adTop{padding:14px}#adminPanel .adTitle h2{font-size:17px}#adminPanel .adTopBtns{width:100%}#adminPanel .adBtn{flex:1 1 0;padding:0 8px}" +
@@ -736,15 +739,47 @@
       el("table", {}, [el("thead", {}, [el("tr", {}, ["When", "By", "Item", "Old", "New"].map(function (h) { return el("th", { text: h }); }))]), lb])])]));
     return out;
   }
+  /* owner: with Rates & Charges open, the tiles at the top show the products (tap = change that product's rates) */
+  function prodTiles() {
+    var lim = rates.limits || {}, hasE = !!fieldBy("BA"), hasP = !!fieldBy("BB");
+    var kids = rates.products.map(function (pr) {
+      var e = pr.cells.BA, m = pr.cells.BB;
+      var b = el("button", { type: "button", className: "adKpi adProd", title: "Change the rates of " + pr.name,
+                             on: ["click", function () { form.mode = "set"; form.area = "product"; form.prod = pr.name; renderRates();
+                               var f = panel.querySelector(".rcForm"); if (f && f.scrollIntoView) f.scrollIntoView({ behavior: "smooth", block: "start" }); }] },
+        [el("span", { className: "nm", text: pr.name }), el("b", { text: hasE && e && e.v !== "" ? fmtVal("pct", e.v) : "—" }),
+         el("small", { text: (hasE ? "Max exposure" : "") + (hasP && m && m.v !== "" ? " · " + fmtVal("int", m.v) + " mo" : "") })]);
+      b.dataset.row = String(pr.row); b.dataset.p = pr.name;
+      return b;
+    });
+    var full = lim.freeProducts != null && lim.freeProducts - pend.filter(function (c) { return c.kind === "addProduct"; }).length <= 0;
+    kids.push(el("button", { type: "button", className: "adKpi adProd adNew", disabled: full, title: full ? "The product table is full" : "Add a new product",
+                             on: ["click", function () { form.mode = "addProduct"; renderRates(); var f = panel.querySelector(".rcForm"); if (f && f.scrollIntoView) f.scrollIntoView({ behavior: "smooth", block: "start" }); }] },
+      [el("span", { className: "nm", text: "➕ New product" }), el("b", { text: String(rates.products.length) }),
+       el("small", { text: lim.maxProducts ? "of " + lim.maxProducts + " used" : "products" })]));
+    return el("div", { className: "adKpis adProds" }, kids);
+  }
+  function markTiles() {
+    var rowsChg = {};
+    pend.forEach(function (c) { var m = c.kind === "set" && /^CALCULATOR_TEMPLATE!([A-Z]+)(\d+)$/.exec(c.id || ""); if (m && fieldBy(m[1])) rowsChg[m[2]] = true; });
+    Array.prototype.forEach.call(panel.querySelectorAll(".adProd[data-row]"), function (b) {
+      b.classList.toggle("on", form.mode === "set" && form.area === "product" && b.dataset.p === form.prod);
+      b.classList.toggle("chg", !!rowsChg[b.dataset.row]);
+    });
+    var nb = panel.querySelector(".adProd.adNew"); if (nb) nb.classList.toggle("on", form.mode === "addProduct");
+  }
   function renderRates() {
     if (view !== "rates") return;
     var keep = window.scrollY;
     while (panel.lastChild && panel.lastChild.className !== "adView") panel.removeChild(panel.lastChild);
+    var tiles = panel.querySelector(".adKpis");
+    if (tiles && rates) panel.replaceChild(prodTiles(), tiles);
     if (!rates) { panel.appendChild(el("div", { className: "adMsg" + (ratesMsg ? "" : " info"), text: ratesMsg || "Loading rates…" })); return; }
     if (ratesMsg) panel.appendChild(el("div", { className: "adMsg" + (/✅/.test(ratesMsg) ? " ok" : (/Saving/.test(ratesMsg) ? " info" : "")), text: ratesMsg }));
     panel.appendChild(addForm());
     panel.appendChild(pendCard());
     viewCards().forEach(function (n) { panel.appendChild(n); });
+    markTiles();
     window.scrollTo(0, keep);
   }
   function review() {
